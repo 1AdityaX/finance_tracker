@@ -426,8 +426,14 @@ void main() {
       ),
     );
     await tester.tapText('Rahul');
+    expect(find.textContaining('₹150 of ₹200 left'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.textContaining('· ₹150 left'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.textContaining('settled'), findsWidgets);
-    expect(find.textContaining('₹150 left'), findsOneWidget);
+    expect(find.textContaining('· ₹150 left'), findsOneWidget);
   });
 
   testWidgets('a friend page lists what is still open, and when', (
@@ -449,13 +455,16 @@ void main() {
       ),
     );
     await tester.tapText('Rahul');
-    expect(find.text('Still open'), findsOneWidget);
-    // Dinner is settled, so only the Cab, the Lunch Rahul paid for, and the
-    // payment not linked to anything are listed.
-    expect(find.textContaining('₹50 of ₹200 paid'), findsOneWidget);
-    expect(find.textContaining('you owe'), findsOneWidget);
-    expect(find.text('Not linked to an expense'), findsOneWidget);
-    expect(find.textContaining('of ₹600 paid'), findsNothing);
+    // Rahul owes ₹150 on the Cab, you owe him ₹150 for the Lunch, and he
+    // sent ₹10 without picking what for: those settle the Cab, the oldest
+    // first, leaving ₹10 of the Lunch that you owe.
+    expect(find.text('Still open (1)'), findsOneWidget);
+    expect(find.textContaining('₹10 of ₹150 left · you owe'), findsOneWidget);
+    expect(
+      find.textContaining('2 earlier expenses are settled'),
+      findsOneWidget,
+    );
+    expect(find.text('Not linked to an expense'), findsNothing);
   });
 
   testWidgets('the keyboard stays with the next typed answer', (tester) async {

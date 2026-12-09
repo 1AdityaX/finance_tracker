@@ -201,10 +201,11 @@ class ActivityList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ledger = store.ledger;
-    // What is still open with this friend on each expense.
+    // What is still open with this friend on each expense, once bulk
+    // payments and what you owe each other are counted. Missing is settled.
     final open = friendId == null
         ? const <String, int>{}
-        : ledger.expenseBalances(friendId!);
+        : ledger.openByExpense(friendId!);
     final rows = <({DateTime date, Object record})>[
       for (final e in expenses) (date: e.date, record: e),
       for (final p in payments) (date: p.date, record: p),

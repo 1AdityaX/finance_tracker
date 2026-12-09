@@ -139,6 +139,75 @@ void main() {
     });
   });
 
+  group('openItems', () {
+    final aug = expense(id: 'aug', name: 'Fuel', amount: 40000);
+    final sep = expense(
+      id: 'sep',
+      name: 'Groceries',
+      amount: 20000,
+      date: day.add(const Duration(days: 30)),
+    );
+    final oct = expense(
+      id: 'oct',
+      name: 'Movie',
+      amount: 10000,
+      date: day.add(const Duration(days: 60)),
+    );
+
+    test('a lump payment settles the oldest expenses first', () {
+      // Rahul owes 200 + 100 + 50 and sends 250 toward the balance.
+      final ledger = ledgerWith(
+        expenses: [oct, aug, sep],
+        payments: [payment(amount: 25000)],
+      );
+      final items = ledger.openItems('rahul');
+      expect([for (final i in items) i.expense!.id], ['sep', 'oct']);
+      expect([for (final i in items) i.open], [5000, 5000]);
+      expect(items.first.owed, 10000);
+      expect(ledger.openByExpense('rahul'), {'sep': 5000, 'oct': 5000});
+    });
+
+    test('what you owe each other cancels out, oldest first', () {
+      // Rahul owes 200 + 100 + 50; you owe him 250 for a Cab he paid.
+      final cab = expense(
+        id: 'cab',
+        name: 'Cab',
+        amount: 50000,
+        payerId: 'rahul',
+        date: day.add(const Duration(days: 61)),
+      );
+      final items = ledgerWith(
+        expenses: [aug, sep, oct, cab],
+      ).openItems('rahul');
+      expect(
+        [for (final i in items) (i.expense!.id, i.open)],
+        [('sep', 5000), ('oct', 5000)],
+      );
+    });
+
+    test('rows add up to the balance, with lent money last', () {
+      // You send Rahul 300 without an expense, beyond the 50 he owes.
+      final ledger = ledgerWith(
+        expenses: [oct],
+        payments: [payment(direction: Direction.sent, amount: 30000)],
+      );
+      final items = ledger.openItems('rahul');
+      expect(
+        [for (final i in items) (i.expense?.id, i.open)],
+        [('oct', 5000), (null, 30000)],
+      );
+      expect(ledger.balance('rahul'), 35000);
+    });
+
+    test('nothing is open when settled', () {
+      final ledger = ledgerWith(
+        expenses: [aug],
+        payments: [payment(amount: 20000)],
+      );
+      expect(ledger.openItems('rahul'), isEmpty);
+    });
+  });
+
   group('a payment toward several expenses', () {
     // Rahul owes ₹15 for a lollipop and ₹17.50 for nachos, and sends ₹31.
     final lollipop = expense(id: 'lolly', name: 'Lollipop', amount: 3000);

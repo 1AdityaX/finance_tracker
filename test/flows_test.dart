@@ -536,10 +536,12 @@ void main() {
     });
 
     test('only lists expenses this payment can settle', () {
+      // Rahul owes ₹600 for Dinner and ₹600 for the Goa hotel; you owe him
+      // ₹200 for a Cab, which settles part of Dinner, the oldest.
       final ledger = ledgerWith(
         expenses: [
           expense(),
-          expense(id: 'e2', name: 'Cab', payerId: 'rahul'),
+          expense(id: 'e2', name: 'Cab', payerId: 'rahul', amount: 40000),
           expense(id: 'e3', name: 'Goa hotel', billId: 'goa'),
         ],
       );
@@ -549,9 +551,18 @@ void main() {
         for (final e in flow.settle.expenses()) e.choice.label,
       ];
       expect(labels(received), ['Dinner']);
+      expect(received.settle.expenses().single.open, 40000);
+      // Nothing is open your way, so a payment to Rahul has nothing to settle.
       final sent = PaymentFlow(ledger, Direction.sent)
         ..friend.selected = 'rahul';
-      expect(labels(sent), ['Cab']);
+      expect(labels(sent), isEmpty);
+      final owing = PaymentFlow(
+        ledgerWith(
+          expenses: [expense(id: 'e2', name: 'Cab', payerId: 'rahul')],
+        ),
+        Direction.sent,
+      )..friend.selected = 'rahul';
+      expect(labels(owing), ['Cab']);
       received.bill.selected = 'goa';
       expect(labels(received), ['Goa hotel']);
     });

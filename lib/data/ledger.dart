@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'money.dart';
 
 /// The person id of the device owner.
@@ -415,6 +417,57 @@ class Ledger {
     }
     return open;
   }
+
+  /// What is still open between you and [friendId], oldest first, once
+  /// everything between you is counted: payments toward the overall balance,
+  /// money left over after paying an expense, and expenses that run the
+  /// other way (they paid for you) all settle the oldest expenses first.
+  ///
+  /// Only expenses on the side of the balance are left, each with what is
+  /// still open on it, so the rows always add up to [balance]. Without this,
+  /// settling up in one lump, or by what you owe each other cancelling out,
+  /// would leave every old expense looking unpaid.
+  ///
+  /// A last row with no expense holds anything no expense explains, such as
+  /// money lent without an expense.
+  List<({Expense? expense, int owed, int open})> openItems(String friendId) {
+    final total = balance(friendId);
+    if (total == 0) return const [];
+    final after = expenseBalances(friendId);
+    final side = total.sign;
+    final indexed = expenses.indexed.toList()
+      ..sort((a, b) {
+        final byDate = a.$2.date.compareTo(b.$2.date);
+        return byDate != 0 ? byDate : a.$1.compareTo(b.$1);
+      });
+    final candidates = [
+      for (final (_, e) in indexed)
+        if ((after[e.id] ?? 0).sign == side) e,
+    ];
+    // The newest expenses stay open; whatever settled the rest went to the
+    // oldest ones.
+    var left = total.abs();
+    final open = <String, int>{};
+    for (final e in candidates.reversed) {
+      if (left == 0) break;
+      final take = math.min(after[e.id]!.abs(), left);
+      open[e.id] = take * side;
+      left -= take;
+    }
+    return [
+      for (final e in candidates)
+        if (open[e.id] case final o?)
+          (expense: e, owed: e.owedBy(friendId), open: o),
+      if (left != 0) (expense: null, owed: 0, open: left * side),
+    ];
+  }
+
+  /// What is still open with [friendId] on each expense once everything
+  /// between you is counted, as in [openItems]. Expenses missing are settled.
+  Map<String, int> openByExpense(String friendId) => {
+    for (final item in openItems(friendId))
+      if (item.expense case final e?) e.id: item.open,
+  };
 
   /// What [friendId] owes you in each bill, by bill id, in one pass.
   Map<String, int> billBalances(String friendId) {

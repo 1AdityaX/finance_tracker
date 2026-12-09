@@ -638,25 +638,30 @@ class PaymentFlow extends CommandFlow with _Creates {
   /// expense balance this payment can lower.
   int get _owing => direction == Direction.received ? 1 : -1;
 
-  /// Expenses in the chosen bill that this payment can settle, newest first,
-  /// with what is still open on each. While its friend and bill stay the
+  /// Expenses in the chosen bill that this payment can settle, oldest first,
+  /// with what is still open on each once everything between you is counted. While its friend and bill stay the
   /// same, a payment being edited keeps listing the expenses it pays toward,
   /// even ones since paid off or moved to another bill.
   List<({Expense expense, int open})> get _openExpenses {
     final id = friend.selected;
     if (id == null) return const [];
-    final open = _expenseBalances[id] ??= _base.expenseBalances(id);
+    final open = _expenseBalances[id] ??= _base.openByExpense(id);
     final kept =
         existing != null &&
             id == existing!.friendId &&
             bill.selected == existing!.billId
         ? existing!.settles
         : const <String, int>{};
+    final byDate = _base.expenses.indexed.toList()
+      ..sort((a, b) {
+        final c = a.$2.date.compareTo(b.$2.date);
+        return c != 0 ? c : a.$1.compareTo(b.$1);
+      });
     return [
-      for (final e in _base.expenses.reversed)
+      for (final (_, e) in byDate)
         if (kept.containsKey(e.id) ||
-            (e.billId == bill.selected && open[e.id]! * _owing > 0))
-          (expense: e, open: open[e.id]!),
+            (e.billId == bill.selected && (open[e.id] ?? 0) * _owing > 0))
+          (expense: e, open: open[e.id] ?? 0),
     ];
   }
 
@@ -723,13 +728,13 @@ class PaymentFlow extends CommandFlow with _Creates {
     final name = nameOf(id);
     final before = _base.balance(id);
     final after = save().balance(id);
-    final open = _expenseBalances[id] ??= _base.expenseBalances(id);
+    final open = _expenseBalances[id] ??= _base.openByExpense(id);
     final payment = _payment;
     return [
       [
         for (final MapEntry(key: expense, value: part)
             in payment.settles.entries)
-          if (open[expense]! * _owing - part case final left)
+          if ((open[expense] ?? 0) * _owing - part case final left)
             Line(
               _base.expense(expense)!.name,
               rupees(part),

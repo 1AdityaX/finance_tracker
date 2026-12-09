@@ -41,7 +41,15 @@ class FriendScreen extends StatelessWidget {
       final theme = Theme.of(context);
       final balance = ledger.balance(friend.id);
       final byBill = ledger.billBalances(friend.id);
-      final open = _openItems(ledger, friend.id);
+      final open = ledger.openItems(friend.id);
+      // Expenses with money between you that are now fully settled.
+      final settled = ledger.expenses
+          .where(
+            (e) =>
+                e.owedBy(friend.id) != 0 &&
+                !open.any((o) => o.expense?.id == e.id),
+          )
+          .length;
       final bills = [
         for (final bill in ledger.billsInOrder)
           if (byBill[bill.id] case final balance? when balance != 0)
@@ -140,7 +148,23 @@ class FriendScreen extends StatelessWidget {
                   ),
                 ),
                 if (open.isNotEmpty) ...[
-                  const SectionHeader('Still open'),
+                  SectionHeader('Still open (${open.length})'),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                    child: Text(
+                      [
+                        'Oldest first. Payments, and what you owe each other, '
+                            'settle the oldest expenses first.',
+                        if (settled > 0)
+                          '$settled earlier '
+                              '${settled == 1 ? 'expense is' : 'expenses are'} '
+                              'settled.',
+                      ].join(' '),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
                   for (final item in open)
                     _openTile(context, ledger, friend, item),
                 ],
@@ -173,33 +197,11 @@ class FriendScreen extends StatelessWidget {
     },
   );
 
-  /// Each expense with money still open between you and [friendId], oldest
-  /// first, then any payment money not linked to an expense, so the rows add
-  /// up to the balance.
-  List<({Expense? expense, int open})> _openItems(
-    Ledger ledger,
-    String friendId,
-  ) {
-    final balances = ledger.expenseBalances(friendId);
-    final items = [
-      for (final e in ledger.expenses)
-        if (balances[e.id] case final open? when open != 0)
-          (expense: e, open: open),
-    ]..sort((a, b) => a.expense.date.compareTo(b.expense.date));
-    final unlinked =
-        ledger.balance(friendId) -
-        items.fold<int>(0, (sum, item) => sum + item.open);
-    return [
-      for (final item in items) (expense: item.expense, open: item.open),
-      if (unlinked != 0) (expense: null, open: unlinked),
-    ];
-  }
-
   Widget _openTile(
     BuildContext context,
     Ledger ledger,
     Friend friend,
-    ({Expense? expense, int open}) item,
+    ({Expense? expense, int owed, int open}) item,
   ) {
     final amount = TrailingAmount(
       rupees(item.open.abs()),
@@ -212,13 +214,13 @@ class FriendScreen extends StatelessWidget {
         title: const Text('Not linked to an expense'),
         subtitle: Text(
           item.open < 0
-              ? 'Paid by ${friend.name} without picking what for'
-              : 'Sent by you without picking what for',
+              ? 'Money from ${friend.name} beyond what they owed'
+              : 'Money you sent beyond what you owed',
         ),
         trailing: amount,
       );
     }
-    final owed = e.owedBy(friend.id);
+    final owed = item.owed;
     final paid = owed - item.open;
     return ListTile(
       leading: const IconBadge(Icons.receipt_long_outlined),
@@ -234,7 +236,8 @@ class FriendScreen extends StatelessWidget {
             [] => const <String>[],
             final had => [had.join(', ')],
           },
-          if (paid != 0) '${rupees(paid.abs())} of ${rupees(owed.abs())} paid',
+          if (paid != 0)
+            '${rupees(item.open.abs())} of ${rupees(owed.abs())} left',
           if (item.open < 0) 'you owe',
         ].join(' · '),
       ),
