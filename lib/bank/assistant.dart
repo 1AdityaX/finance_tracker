@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:llamadart/llamadart.dart';
 
 import 'sorting.dart';
+import 'told.dart';
 
 /// What the model was taught to be told first. Changing a word of it means
 /// training again: see `tool/assistant`.
@@ -193,7 +194,7 @@ class Assistant extends ChangeNotifier implements Reader {
           maxTokens: 400,
           temp: 0,
           penalty: 1,
-          grammar: await rootBundle.loadString('assets/assistant/told.gbnf'),
+          grammar: toldRules(text),
         ),
         enableThinking: false,
       )) {

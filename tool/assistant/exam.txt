@@ -1,103 +1,95 @@
-# Written by hand, never trained on. "message ||| instructions", with " / " between instructions.
-3 was petrol, split four ways with Arjun, Divya and Nikhil ||| 3 > bought: petrol; with Arjun, Divya, Nikhil; ways 4
-5 and 6 are swaps ||| 5, 6 > skip: swaps
-leave out 7 ||| 7 > skip
-1 is lunch ||| 1 > bought: lunch
-1 lunch 2 dinner 3 auto ||| 1 > bought: lunch / 2 > bought: dinner / 3 > bought: auto
-2 was movie tickets for me and Karthik ||| 2 > bought: movie tickets; with Karthik
-Karthik paid me back in 4 ||| 4 > friend: Karthik
-8 is what I sent Meera ||| 8 > friend: Meera
-9 is pocket money from dad ||| 9 > income: dad
-12 petrol 1200 each with Arjun Divya and Nikhil ||| 12 > bought: petrol; with Arjun, Divya, Nikhil; each 1200
-the swiggy one was dinner with Ishaan ||| swiggy > bought: dinner; with Ishaan
-the 450 one is haircut ||| 450 > bought: haircut
-1 to 4 are right ||| 1-4 > right
-all correct except 6, that was a gift for Tara ||| rest > right / 6 > bought: gift for Tara
-rest are fine ||| rest > right
-skip everything else ||| rest > skip
-10 was for Rohan only, I just paid ||| 10 > bought; with Rohan; not me
-i paid for Rohan's bus ticket in 11 ||| 11 > bought: bus ticket; with Rohan; not me
-14 dinner, Sana pays 300 rest is mine ||| 14 > bought: dinner; Sana pays 300
-2: groceries. 5: snacks w/ Neha. ||| 2 > bought: groceries / 5 > bought: snacks; with Neha
-no idea what 13 is ||| 13 > unclear
-dont remember 6 ||| 6 > unclear
-what's 9? ||| 9 > unclear
-hi ||| ? > unclear
-how much did i spend on food this month ||| ? > unclear
-3 petrol tha, chaar log the, main Arjun Divya aur Nikhil ||| 3 > bought: petrol; with Arjun, Divya, Nikhil; ways 4
-5 wala khana tha ||| 5 > bought: khana
-7 aur 8 chhod do ||| 7, 8 > skip
-2 Karthik ne wapas kiya ||| 2 > friend: Karthik
-4 mummy ne bheja ||| 4 > income: mummy
-6 chai thi Sana ke saath ||| 6 > bought: chai; with Sana
-1 se 5 sab sahi hai ||| 1-5 > right
-3 petrol da, naanga naalu peru, me Arjun Divya Nikhil ||| 3 > bought: petrol; with Arjun, Divya, Nikhil; ways 4
-5 saapadu with Vignesh ||| 5 > bought: saapadu; with Vignesh
-6 venam, vitudu ||| 6 > skip
-7 amma anupuna kaasu ||| 7 > income: amma
-4 tea kudichom, me and Harini ||| 4 > bought: tea; with Harini
-actually 3 was also with Tara ||| 3 > change; with Tara
-no 5 was 400 for me and 200 for Neha ||| 5 > change; me pays 400; Neha pays 200
-change 2 to breakfast ||| 2 > change: breakfast
-2 should be under Travel ||| 2 > change; in Travel
-7 is not groceries its medicine ||| 7 > change: medicine
-15 was 200 petrol and the remaining 150 snacks ||| 15 > bought: petrol; part 200 / 15 > bought: snacks; part 150
-number 8 was 3 movie tickets, Meera Tara and me ||| 8 > bought: movie tickets; with Meera, Tara
-1. chai 2. samosa 3. same as 2 with Rohan ||| 1 > bought: chai / 2 > bought: samosa / 3 > bought: samosa; with Rohan
-Groww is investment, leave it out ||| groww > skip: investment
-all the zomato ones are food just for me ||| zomato > bought: food
-4 is money i lent Ishaan ||| 4 > friend: Ishaan
-Neha returned 5 and 9 ||| 5, 9 > friend: Neha
-11 salary ||| 11 > income: salary
-2 is scholarship from college ||| 2 > income: scholarship
-6 cake for Divya's birthday, me Arjun and Nikhil shared ||| 6 > bought: cake; with Arjun, Nikhil
-5 was hostel mess fee ||| 5 > bought: hostel mess fee
-1 recharge, 2 wifi bill split between me karthik and rohan, 3 skip ||| 1 > bought: recharge / 2 > bought: wifi bill; with karthik, rohan / 3 > skip
-petrol for 3 people is no. 4 - Arjun and Sana ||| 4 > bought: petrol; with Arjun, Sana; ways 3
-7 i dont wanna count ||| 7 > skip
-13 & 14 - just moving money between my accounts ||| 13, 14 > skip: moving money between my accounts
-3 cricket turf, 150 per head, Vignesh Harini Nikhil and I ||| 3 > bought: cricket turf; with Vignesh, Harini, Nikhil; each 150
-2 concert. Tara owes me 1500 for it ||| 2 > bought: concert; Tara pays 1500
-yes all good ||| all > right
-yep ||| all > right
-looks right ||| all > right
-no ||| ? > unclear
-8 to 11 are all autos ||| 8-11 > bought: autos
-the last two are shoes and a bag, 9 shoes 10 bag ||| 9 > bought: shoes / 10 > bought: bag
-1 was meera ||| 1 > friend: Meera
-6 is Sanas share of the cab ||| 6 > friend: Sana
-4 vegitables ||| 4 > bought: vegitables
-2 brakfast wth Kartik n Neha ||| 2 > bought: brakfast; with Kartik, Neha
-5 paid for flight, planned trip, dont count ||| 5 > skip: flight, planned trip
-10 dentist 3 pharmacy ||| 10 > bought: dentist / 3 > bought: pharmacy
-12 juice, i had 60 rest Ishaan ||| 12 > bought: juice; with Ishaan; me pays 60
-the amazon payment is a charger ||| amazon > bought: charger
-irctc is train to chennai with Divya, she pays half ||| irctc > bought: train to chennai; with Divya
-3 and 4 both dinner with Sana ||| 3, 4 > bought: dinner; with Sana
-16 i gave cash to Rohan and he sent it to me, ignore ||| 16 > skip: swap
-1 swap 2 swap 3 swap ||| 1, 2, 3 > skip: swap
-ok 5 is lunch and dont include me, it was for Tara and Neha ||| 5 > bought: lunch; with Tara, Neha; not me
-9 uber home ||| 9 > bought: uber home
-9 was 7up and chips ||| 9 > bought: 7up and chips
-2 iphone 15 cover ||| 2 > bought: iphone 15 cover
-4 - rent for December, split with Vignesh and Harini, 8000 each ||| 4 > bought: rent for December; with Vignesh, Harini; each 8000
-7 gym membership put it in Health ||| 7 > bought: gym membership; in Health
-everything except 3 and 5 is mine, those two were for Rohan ||| 3, 5 > bought; with Rohan; not me
-Arjun sent 6 for the petrol ||| 6 > friend: Arjun
-1 ice cream with Tara and 2 was the auto we took ||| 1 > bought: ice cream; with Tara / 2 > bought: auto; with Tara
-i think 8 is books ||| 8 > bought: books
-8 maybe Divya? not sure ||| 8 > unclear
-2 petrol. 3 toll. both with Arjun and Nikhil ||| 2 > bought: petrol; with Arjun, Nikhil / 3 > bought: toll; with Arjun, Nikhil
-5 was refund from amazon ||| 5 > income: refund from amazon
-14 interest from bank ||| 14 > income: interest
-delete 4 ||| 4 > skip
-3 parotta 4 parotta 5 tea ||| 3, 4 > bought: parotta / 5 > bought: tea
-6 pizza split 3 ways ||| 6 > bought: pizza; ways 3
-1200 petrol, Karthik gave his share already ||| 1200 > bought: petrol; with Karthik
-11 total 900, Meera 250 Sana 250 me 400, lunch ||| 11 > bought: lunch; Meera pays 250; Sana pays 250; me pays 400
-2 birthday treat i gave everyone ||| 2 > bought: birthday treat
-10 not mine, Ishaan used my card ||| 10 > bought; with Ishaan; not me
-13 parking ||| 13 > bought: parking
-the 99 ones are spotify ||| 99 > bought: spotify
-4 5 6 metro ||| 4, 5, 6 > bought: metro
-1 yes 2 no its breakfast 3 yes ||| 1, 3 > right / 2 > change: breakfast
+# Written by hand before the training data was last changed. Its mistakes are never looked at, only its score.
+4 is dinner with Pranathi and Yuvan ||| 4 > bought: dinner; with Pranathi, Yuvan
+1 diesel, five of us, me Sharmila Ezhil Faizal Tanmay ||| 1 > bought: diesel; with Sharmila, Ezhil, Faizal, Tanmay; ways 5
+skip 2 and 9 ||| 2, 9 > skip
+3 tiffin 4 bus 5 tiffin ||| 3, 5 > bought: tiffin / 4 > bought: bus
+Faizal sent me 7 ||| 7 > friend: Faizal
+i paid Bhargavi back, number 6 ||| 6 > friend: Bhargavi
+8 is from my aunt ||| 8 > income: aunt
+11 bowling 400 each, Tanmay Yuvan and me ||| 11 > bought: bowling; with Tanmay, Yuvan; each 400
+the zepto one is just groceries ||| zepto > bought: groceries
+the 1250 one was a kurta ||| 1250 > bought: kurta
+2 through 6 look right ||| 2-6 > right
+everything is right except 4 which was for my cousin's fees ||| rest > right / 4 > bought: cousin's fees
+the remaining ones are okay ||| rest > right
+forget the others ||| rest > skip
+5 was for Ezhil, i had no part in it ||| 5 > bought; with Ezhil; not me
+bought Sharmila's train ticket, thats 13 ||| 13 > bought: train ticket; with Sharmila; not me
+9 fish market. Bhargavi pays 220, rest me ||| 9 > bought: fish market; Bhargavi pays 220
+1: haircut 2: petrol 3: tiffin with Yuvan ||| 1 > bought: haircut / 2 > bought: petrol / 3 > bought: tiffin; with Yuvan
+i really dont know what 12 was ||| 12 > unclear
+6?? ||| 6 > unclear
+who did i pay in 10 ||| 10 > unclear
+hello there ||| ? > unclear
+whats my balance ||| ? > unclear
+2 petrol dala tha, teen log, main Tanmay aur Pranathi ||| 2 > bought: petrol; with Tanmay, Pranathi; ways 3
+4 wala recharge hai ||| 4 > bought: recharge
+3 aur 6 rehne do ||| 3, 6 > skip
+5 Yuvan ne lautaya ||| 5 > friend: Yuvan
+9 papa se aaya ||| 9 > income: papa
+7 nashta Bhargavi ke saath ||| 7 > bought: nashta; with Bhargavi
+2 se 4 theek hai baaki hata do ||| 2-4 > right / rest > skip
+1 diesel potten, naanum Ezhil um ||| 1 > bought: diesel; with Ezhil
+8 padam pathom, me Sharmila Faizal ||| 8 > bought: padam; with Sharmila, Faizal
+3 vendaam ||| 3 > skip
+6 appa kuduthaaru ||| 6 > income: appa
+4 juice kudichen ||| 4 > bought: juice
+oh and Pranathi was part of 2 as well ||| 2 > change; with Pranathi
+sorry 7 was 350 for Tanmay and 150 for me ||| 7 > change; Tanmay pays 350; me pays 150
+make 5 stationery ||| 5 > change: stationery
+3 goes in Shopping ||| 3 > change; in Shopping
+4 isnt snacks, its a cab ||| 4 > change: cab
+10 was 700 kurta plus 300 dupatta ||| 10 > bought: kurta; part 700 / 10 > bought: dupatta; part 300
+9 was 4 stadium tickets for me Yuvan Ezhil Bhargavi ||| 9 > bought: stadium tickets; with Yuvan, Ezhil, Bhargavi
+1 lassi, 2 lassi as well, 3 kebab with Faizal ||| 1, 2 > bought: lassi / 3 > bought: kebab; with Faizal
+zerodha is trading money, ignore that ||| zerodha > skip: trading money
+every rapido payment was to college ||| rapido > bought: college
+7 is a loan to Tanmay ||| 7 > friend: Tanmay
+Sharmila cleared 3 and 8 ||| 3, 8 > friend: Sharmila
+5 stipend ||| 5 > income: stipend
+12 is a refund ||| 12 > income: refund
+2 balloons for Yuvan's party, Ezhil and I shared ||| 2 > bought: balloons; with Ezhil
+11 room rent ||| 11 > bought: room rent
+1 milk, 4 gas cylinder with Bhargavi and Faizal, 6 leave ||| 1 > bought: milk / 4 > bought: gas cylinder; with Bhargavi, Faizal / 6 > skip
+7 dont add it ||| 7 > skip
+3 & 5 - from one account of mine to the other ||| 3, 5 > skip: from one account of mine to the other
+8 badminton court, 90 per head, Pranathi Tanmay and me ||| 8 > bought: badminton court; with Pranathi, Tanmay; each 90
+4 play tickets, Ezhil owes me 640 ||| 4 > bought: play tickets; Ezhil pays 640
+yeah thats all right ||| all > right
+absolutely ||| all > right
+that's wrong ||| ? > unclear
+5 to 8 are all bus rides ||| 5-8 > bought: bus rides
+14 comb, 15 mirror ||| 14 > bought: comb / 15 > bought: mirror
+2 was Faizal ||| 2 > friend: Faizal
+9 is Bhargavis half of the hotel ||| 9 > friend: Bhargavi
+3 tomatos and onoins ||| 3 > bought: tomatos and onoins
+6 is a passport thing, leave it ||| 6 > skip: passport
+12 optician 2 tailor ||| 12 > bought: optician / 2 > bought: tailor
+1 kebab, mine was 180 rest Yuvan ||| 1 > bought: kebab; with Yuvan; me pays 180
+the croma one is a mouse ||| croma > bought: mouse
+redbus was the trip to madurai with Tanmay ||| redbus > bought: trip to madurai; with Tanmay
+7 and 9 both lunch with Pranathi ||| 7, 9 > bought: lunch; with Pranathi
+4 is for Ezhil and Sharmila, keep me out, it was cake ||| 4 > bought: cake; with Ezhil, Sharmila; not me
+5 auto to station ||| 5 > bought: auto to station
+3 was 5 star and lays ||| 3 > bought: 5 star and lays
+2 samsung s24 case ||| 2 > bought: samsung s24 case
+6 - deposit for flat, split with Faizal and Yuvan, 15000 each ||| 6 > bought: deposit for flat; with Faizal, Yuvan; each 15000
+10 yoga class put it under Health ||| 10 > bought: yoga class; in Health
+1 and 6 were both for Tanmay not me ||| 1, 6 > bought; with Tanmay; not me
+Bhargavi gave 4 for the hotel ||| 4 > friend: Bhargavi
+2 cold coffee with Ezhil and then 3 was parking ||| 2 > bought: cold coffee; with Ezhil / 3 > bought: parking
+8 might be Yuvan, let me check ||| 8 > unclear
+1 petrol. 2 lunch. both split with Sharmila ||| 1 > bought: petrol; with Sharmila / 2 > bought: lunch; with Sharmila
+13 dividend ||| 13 > income: dividend
+get rid of 11 ||| 11 > skip
+5 vada 6 vada 7 filter coffee ||| 5, 6 > bought: vada / 7 > bought: filter coffee
+4 lunch split between 4 people ||| 4 > bought: lunch; ways 4
+9 is 1500 in all, Tanmay 500 Pranathi 600 me 400, karaoke ||| 9 > bought: karaoke; Tanmay pays 500; Pranathi pays 600; me pays 400
+7 i treated everyone to ice cream ||| 7 > bought: ice cream
+12 belongs to Yuvan, he borrowed my card ||| 12 > bought; with Yuvan; not me
+3 laundry ||| 3 > bought: laundry
+the 149 ones are hotstar ||| 149 > bought: hotstar
+1 3 5 metro ||| 1, 3, 5 > bought: metro
+1 right 2 wrong it was dosa 3 right ||| 1, 3 > right / 2 > change: dosa
+2 veg puff & tea w Pranathi, 8 same but alone ||| 2 > bought: veg puff & tea; with Pranathi / 8 > bought: veg puff & tea
+all of 3, 4 and 5 were wedding shopping with Bhargavi ||| 3, 4, 5 > bought: wedding shopping; with Bhargavi

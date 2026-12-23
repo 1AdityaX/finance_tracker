@@ -1,0 +1,38 @@
+[
+ {
+  "said": "3 was petrol, 1,200 each with Rahul and Priya",
+  "rules": "root ::= line (\"\\n\" line){0,24}\nline ::= refs \" > \" what\nrefs ::= ref (\", \" ref){0,11}\nref ::= num (\"-\" num)? | shop | \"all\" | \"rest\" | \"?\"\nwhat ::= bought | friend | income | skip | \"right\" | \"unclear\"\nbought ::= (\"bought\" | \"change\") (\": \" text)? (\"; with \" names)? (\"; not me\")? (\"; each \" sum)? (\"; \" payer \" pays \" sum){0,8} (\"; ways \" [0-9] [0-9]?)? (\"; part \" sum)? (\"; in \" text)?\nskip ::= \"skip\" (\": \" text)?\nincome ::= \"income: \" text\ntext ::= word (\" \" word){0,9}\nword ::= \"3\" | \"was\" | \"petrol\" | \"1\" | \"200\" | \"each\" | \"with\" | \"Rahul\" | \"and\" | \"Priya\"\nfriend ::= \"friend: \" name\nnames ::= name (\", \" name){0,9}\nname ::= one (\" \" one)?\none ::= \"was\" | \"petrol\" | \"each\" | \"with\" | \"Rahul\" | \"and\" | \"Priya\"\nshop ::= \"was\" | \"petrol\" | \"each\" | \"with\" | \"rahul\" | \"and\" | \"priya\"\npayer ::= \"me\" | name\nsum ::= \"3\" | \"1200\"\nnum ::= \"3\" | \"1200\"\n"
+ },
+ {
+  "said": "hi",
+  "rules": "root ::= line (\"\\n\" line){0,24}\nline ::= refs \" > \" what\nrefs ::= ref (\", \" ref){0,11}\nref ::= shop | \"all\" | \"rest\" | \"?\"\nwhat ::= bought | friend | income | skip | \"right\" | \"unclear\"\nbought ::= (\"bought\" | \"change\") (\": \" text)? (\"; with \" names)? (\"; not me\")? (\"; ways \" [0-9] [0-9]?)? (\"; in \" text)?\nskip ::= \"skip\" (\": \" text)?\nincome ::= \"income: \" text\ntext ::= word (\" \" word){0,9}\nword ::= \"hi\"\nfriend ::= \"friend: \" name\nnames ::= name (\", \" name){0,9}\nname ::= one (\" \" one)?\none ::= \"hi\"\nshop ::= \"hi\"\n"
+ },
+ {
+  "said": "5?",
+  "rules": "root ::= line (\"\\n\" line){0,24}\nline ::= refs \" > \" what\nrefs ::= ref (\", \" ref){0,11}\nref ::= num (\"-\" num)? | \"all\" | \"rest\" | \"?\"\nwhat ::= bought | income | skip | \"right\" | \"unclear\"\nbought ::= (\"bought\" | \"change\") (\": \" text)? (\"; not me\")? (\"; each \" sum)? (\"; \" payer \" pays \" sum){0,8} (\"; ways \" [0-9] [0-9]?)? (\"; part \" sum)? (\"; in \" text)?\nskip ::= \"skip\" (\": \" text)?\nincome ::= \"income: \" text\ntext ::= word (\" \" word){0,9}\nword ::= \"5\"\npayer ::= \"me\"\nsum ::= \"5\"\nnum ::= \"5\"\n"
+ },
+ {
+  "said": "1000-300 \"shoes\" \\o/",
+  "rules": "root ::= line (\"\\n\" line){0,24}\nline ::= refs \" > \" what\nrefs ::= ref (\", \" ref){0,11}\nref ::= num (\"-\" num)? | shop | \"all\" | \"rest\" | \"?\"\nwhat ::= bought | friend | income | skip | \"right\" | \"unclear\"\nbought ::= (\"bought\" | \"change\") (\": \" text)? (\"; with \" names)? (\"; not me\")? (\"; each \" sum)? (\"; \" payer \" pays \" sum){0,8} (\"; ways \" [0-9] [0-9]?)? (\"; part \" sum)? (\"; in \" text)?\nskip ::= \"skip\" (\": \" text)?\nincome ::= \"income: \" text\ntext ::= word (\" \" word){0,9}\nword ::= \"1000-300\" | \"shoes\" | \"\\\\o\"\nfriend ::= \"friend: \" name\nnames ::= name (\", \" name){0,9}\nname ::= one (\" \" one)?\none ::= \"shoes\"\nshop ::= \"shoes\"\npayer ::= \"me\" | name\nsum ::= \"1000-300\" | \"1000\" | \"300\"\nnum ::= \"1000\" | \"300\"\n"
+ },
+ {
+  "said": "6 is Sanas share of Tara's cab",
+  "rules": "root ::= line (\"\\n\" line){0,24}\nline ::= refs \" > \" what\nrefs ::= ref (\", \" ref){0,11}\nref ::= num (\"-\" num)? | shop | \"all\" | \"rest\" | \"?\"\nwhat ::= bought | friend | income | skip | \"right\" | \"unclear\"\nbought ::= (\"bought\" | \"change\") (\": \" text)? (\"; with \" names)? (\"; not me\")? (\"; each \" sum)? (\"; \" payer \" pays \" sum){0,8} (\"; ways \" [0-9] [0-9]?)? (\"; part \" sum)? (\"; in \" text)?\nskip ::= \"skip\" (\": \" text)?\nincome ::= \"income: \" text\ntext ::= word (\" \" word){0,9}\nword ::= \"6\" | \"is\" | \"Sanas\" | \"Sana\" | \"share\" | \"of\" | \"Tara's\" | \"Tara\" | \"cab\"\nfriend ::= \"friend: \" name\nnames ::= name (\", \" name){0,9}\nname ::= one (\" \" one)?\none ::= \"is\" | \"Sanas\" | \"Sana\" | \"share\" | \"of\" | \"Tara's\" | \"Tara\" | \"cab\"\nshop ::= \"is\" | \"sanas\" | \"sana\" | \"share\" | \"of\" | \"tara's\" | \"tara\" | \"cab\"\npayer ::= \"me\" | name\nsum ::= \"6\"\nnum ::= \"6\"\n"
+ },
+ {
+  "said": "चाय 20",
+  "rules": "root ::= line (\"\\n\" line){0,24}\nline ::= refs \" > \" what\nrefs ::= ref (\", \" ref){0,11}\nref ::= num (\"-\" num)? | shop | \"all\" | \"rest\" | \"?\"\nwhat ::= bought | friend | income | skip | \"right\" | \"unclear\"\nbought ::= (\"bought\" | \"change\") (\": \" text)? (\"; with \" names)? (\"; not me\")? (\"; each \" sum)? (\"; \" payer \" pays \" sum){0,8} (\"; ways \" [0-9] [0-9]?)? (\"; part \" sum)? (\"; in \" text)?\nskip ::= \"skip\" (\": \" text)?\nincome ::= \"income: \" text\ntext ::= word (\" \" word){0,9}\nword ::= \"चाय\" | \"20\"\nfriend ::= \"friend: \" name\nnames ::= name (\", \" name){0,9}\nname ::= one (\" \" one)?\none ::= \"चाय\"\nshop ::= \"चाय\"\npayer ::= \"me\" | name\nsum ::= \"20\"\nnum ::= \"20\"\n"
+ },
+ {
+  "said": "4-7 swiggy ₹99.50",
+  "rules": "root ::= line (\"\\n\" line){0,24}\nline ::= refs \" > \" what\nrefs ::= ref (\", \" ref){0,11}\nref ::= num (\"-\" num)? | shop | \"all\" | \"rest\" | \"?\"\nwhat ::= bought | friend | income | skip | \"right\" | \"unclear\"\nbought ::= (\"bought\" | \"change\") (\": \" text)? (\"; with \" names)? (\"; not me\")? (\"; each \" sum)? (\"; \" payer \" pays \" sum){0,8} (\"; ways \" [0-9] [0-9]?)? (\"; part \" sum)? (\"; in \" text)?\nskip ::= \"skip\" (\": \" text)?\nincome ::= \"income: \" text\ntext ::= word (\" \" word){0,9}\nword ::= \"4-7\" | \"swiggy\" | \"₹99.50\"\nfriend ::= \"friend: \" name\nnames ::= name (\", \" name){0,9}\nname ::= one (\" \" one)?\none ::= \"swiggy\"\nshop ::= \"swiggy\"\npayer ::= \"me\" | name\nsum ::= \"4-7\" | \"4\" | \"7\" | \"99.50\"\nnum ::= \"4\" | \"7\"\n"
+ },
+ {
+  "said": "...",
+  "rules": "root ::= line (\"\\n\" line){0,24}\nline ::= refs \" > \" what\nrefs ::= ref (\", \" ref){0,11}\nref ::= \"all\" | \"rest\" | \"?\"\nwhat ::= bought | skip | \"right\" | \"unclear\"\nbought ::= (\"bought\" | \"change\") (\"; not me\")? (\"; ways \" [0-9] [0-9]?)?\nskip ::= \"skip\"\n"
+ },
+ {
+  "said": "9 was 7up & chips; skip 8",
+  "rules": "root ::= line (\"\\n\" line){0,24}\nline ::= refs \" > \" what\nrefs ::= ref (\", \" ref){0,11}\nref ::= num (\"-\" num)? | shop | \"all\" | \"rest\" | \"?\"\nwhat ::= bought | friend | income | skip | \"right\" | \"unclear\"\nbought ::= (\"bought\" | \"change\") (\": \" text)? (\"; with \" names)? (\"; not me\")? (\"; each \" sum)? (\"; \" payer \" pays \" sum){0,8} (\"; ways \" [0-9] [0-9]?)? (\"; part \" sum)? (\"; in \" text)?\nskip ::= \"skip\" (\": \" text)?\nincome ::= \"income: \" text\ntext ::= word (\" \" word){0,9}\nword ::= \"9\" | \"was\" | \"7up\" | \"&\" | \"chips\" | \"skip\" | \"8\"\nfriend ::= \"friend: \" name\nnames ::= name (\", \" name){0,9}\nname ::= one (\" \" one)?\none ::= \"was\" | \"chips\" | \"skip\"\nshop ::= \"was\" | \"chips\" | \"skip\"\npayer ::= \"me\" | name\nsum ::= \"9\" | \"7\" | \"8\"\nnum ::= \"9\" | \"7\" | \"8\"\n"
+ }
+]

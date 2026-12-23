@@ -164,6 +164,94 @@ Told? _readLine(String line) {
 
 final _pays = RegExp(r'^(.+?) pays (.+)$', caseSensitive: false);
 
+/// What the assistant may write about [said], as rules its writing is held to
+/// letter by letter. Names, amounts and descriptions can only be made of the
+/// words and numbers in [said], so nothing can be invented or misspelt.
+///
+/// `tool/assistant/grammar.py` trains with the same rules, and
+/// `grammar_cases.json` there holds both to it.
+String toldRules(String said) {
+  String quoted(String text) =>
+      '"${text.replaceAll(r'\', r'\\').replaceAll('"', r'\"')}"';
+  String choices(Iterable<String> items) => items.map(quoted).join(' | ');
+
+  final all = <String>{};
+  for (final raw in said.split(RegExp(r'[\s,;:!?()"“”=+>]+'))) {
+    final word = raw.replaceAll(RegExp(r"^[.\-*/'’]+|[.\-*/'’]+$"), '');
+    if (word.isEmpty || word.runes.length > 30) continue;
+    // "Sanas" and "Sana's" are how people write that it is Sana's.
+    final bare = word.replaceFirst(RegExp(r"['’]s$"), '');
+    final owned =
+        bare.runes.length > 3 &&
+        RegExp(r'^\p{Lu}.*[sS]$', unicode: true).hasMatch(bare);
+    all
+      ..add(word)
+      ..add(bare)
+      ..add(owned ? bare.substring(0, bare.length - 1) : bare);
+  }
+  final words = all.take(160).toList();
+  final names = [
+    for (final w in words)
+      if (RegExp(r'^\p{L}', unicode: true).hasMatch(w)) w,
+  ];
+  final numbers = <String>{};
+  for (final m in RegExp(
+    r'\d[\d,]*(?:\.\d+)?(?:\s*[-+*x×/]\s*\d[\d,]*(?:\.\d+)?)*',
+  ).allMatches(said)) {
+    for (final part in [
+      m[0]!.replaceAll(RegExp(r'[\s,]'), ''),
+      ...m[0]!.replaceAll(',', '').split(RegExp(r'[^\d.]+')),
+    ]) {
+      if (part.isNotEmpty && part.length < 24) numbers.add(part);
+    }
+  }
+  final whole = numbers.where((n) => RegExp(r'^\d{1,7}$').hasMatch(n)).toList();
+  final shops = {
+    for (final w in names)
+      if (w.runes.length > 1) w.toLowerCase(),
+  };
+  String when(bool there, String rule) => there ? rule : '';
+  final (w, n, a) = (words.isNotEmpty, names.isNotEmpty, numbers.isNotEmpty);
+  final refs = [
+    if (whole.isNotEmpty) 'num ("-" num)?',
+    if (shops.isNotEmpty) 'shop',
+    '"all" | "rest" | "?"',
+  ].join(' | ');
+  return [
+    r'root ::= line ("\n" line){0,24}',
+    'line ::= refs " > " what',
+    'refs ::= ref (", " ref){0,11}',
+    'ref ::= $refs',
+    'what ::= bought | ${when(n, 'friend | ')}${when(w, 'income | ')}'
+        'skip | "right" | "unclear"',
+    'bought ::= ("bought" | "change")${when(w, ' (": " text)?')}'
+        '${when(n, ' ("; with " names)?')} ("; not me")?'
+        '${when(a, ' ("; each " sum)?')}'
+        '${when(a, ' ("; " payer " pays " sum){0,8}')}'
+        ' ("; ways " [0-9] [0-9]?)?${when(a, ' ("; part " sum)?')}'
+        '${when(w, ' ("; in " text)?')}',
+    'skip ::= "skip"${when(w, ' (": " text)?')}',
+    if (w) ...[
+      'income ::= "income: " text',
+      'text ::= word (" " word){0,9}',
+      'word ::= ${choices(words)}',
+    ],
+    if (n) ...[
+      'friend ::= "friend: " name',
+      'names ::= name (", " name){0,9}',
+      'name ::= one (" " one)?',
+      'one ::= ${choices(names)}',
+    ],
+    if (shops.isNotEmpty) 'shop ::= ${choices(shops)}',
+    if (a) ...[
+      'payer ::= "me"${when(n, ' | name')}',
+      'sum ::= ${choices(numbers)}',
+    ],
+    if (whole.isNotEmpty) 'num ::= ${choices(whole)}',
+    '',
+  ].join('\n');
+}
+
 /// Something to ask the person before a line can be settled.
 class Question {
   const Question(this.number, this.text, {this.stranger});

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:finance_tracker/bank/assistant.dart';
@@ -216,6 +217,16 @@ void main() {
       }
       expect(sorting.ready, 0);
     });
+  });
+
+  test('the rules for writing are the ones it was taught with', () {
+    final cases =
+        jsonDecode(File('tool/assistant/grammar_cases.json').readAsStringSync())
+            as List;
+    expect(cases, isNotEmpty);
+    for (final c in cases.cast<Map<String, Object?>>()) {
+      expect(toldRules(c['said']! as String), c['rules'], reason: '$c');
+    }
   });
 
   test('the model is asked exactly as it was taught', () {
