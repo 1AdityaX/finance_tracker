@@ -69,6 +69,7 @@ void main() {
 
     await tester.say('2 > bought: lunch; with Priya');
     expect(find.text('Got one.'), findsOneWidget);
+    expect(find.text('5 to sort'), findsOneWidget);
     expect(
       tester.widget<TextField>(find.byType(TextField)).controller!.text,
       isEmpty,
@@ -122,7 +123,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Leave without saving?'), findsOneWidget);
     await tester.tapText('Keep sorting');
-    expect(find.text('6 to sort'), findsOneWidget);
+    expect(find.text('5 to sort'), findsOneWidget);
   });
 
   testWidgets('a file it can’t read says why', (tester) async {

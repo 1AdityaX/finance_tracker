@@ -225,9 +225,11 @@ class _StatementScreenState extends State<StatementScreen> {
               child: ScreenTitle(
                 cards.isEmpty
                     ? 'All sorted'
-                    : cards.length == 1
-                    ? 'One left to sort'
-                    : '${cards.length} to sort',
+                    : switch (cards.length - ready.length) {
+                        0 => 'Ready to save',
+                        1 => 'One left to sort',
+                        final left => '$left to sort',
+                      },
               ),
             ),
             EmptyNote(
