@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import '../data/ledger.dart';
 import '../data/money.dart';
+import '../data/month.dart';
 import '../data/spending.dart';
 import 'ask.dart';
 
@@ -198,6 +199,9 @@ class CategoryFlow extends _NameFlow {
   /// What expenses without a category are listed under.
   static const noCategory = 'No category';
 
+  /// What a plan calls spending outside its categories.
+  static const everythingElse = 'Everything else';
+
   @override
   List<Ask> get asks => [name, counted];
 
@@ -221,19 +225,26 @@ class CategoryFlow extends _NameFlow {
   );
 }
 
+/// Friends, bills and categories typed while adding something. Flows that
+/// share one, as when a typed line turns from an expense into a payment,
+/// both know them.
+class NewRecords {
+  final friends = <Friend>[];
+  final bills = <Bill>[];
+  final categories = <Category>[];
+}
+
 /// Friends, bills and categories typed into a picker are created when the
 /// flow saves, so cancelling leaves nothing behind and one undo removes
 /// everything.
 mixin _Creates on CommandFlow {
-  final _newFriends = <Friend>[];
-  final _newBills = <Bill>[];
-  final _newCategories = <Category>[];
+  NewRecords get created;
 
-  List<Friend> get friends => [...ledger.recentFriends, ..._newFriends];
-  List<Bill> get bills => [...ledger.billsInOrder, ..._newBills];
+  List<Friend> get friends => [...ledger.recentFriends, ...created.friends];
+  List<Bill> get bills => [...ledger.billsInOrder, ...created.bills];
   List<Category> get categories => [
     ...ledger.recentCategories,
-    ..._newCategories,
+    ...created.categories,
   ];
 
   late final friendCreator = Creator(
@@ -241,7 +252,7 @@ mixin _Creates on CommandFlow {
     label: (name) => 'Add “$name” as a friend',
     create: (name) {
       final friend = Friend(id: newId(), name: name);
-      _newFriends.add(friend);
+      created.friends.add(friend);
       return friend.id;
     },
   );
@@ -251,7 +262,7 @@ mixin _Creates on CommandFlow {
     label: (name) => 'New group “$name”',
     create: (name) {
       final bill = Bill(id: newId(), name: name, created: DateTime.now());
-      _newBills.add(bill);
+      created.bills.add(bill);
       return bill.id;
     },
   );
@@ -261,7 +272,7 @@ mixin _Creates on CommandFlow {
     label: (name) => 'New category “$name”',
     create: (name) {
       final category = Category(id: newId(), name: name);
-      _newCategories.add(category);
+      created.categories.add(category);
       return category.id;
     },
   );
@@ -269,20 +280,20 @@ mixin _Creates on CommandFlow {
   /// [onto] plus the new friends, bills and categories that [used] refers to.
   Ledger withCreated(Ledger onto, bool Function(String id) used) {
     var next = onto;
-    for (final friend in _newFriends.where((f) => used(f.id))) {
+    for (final friend in created.friends.where((f) => used(f.id))) {
       next = next.put(friend: friend);
     }
-    for (final bill in _newBills.where((b) => used(b.id))) {
+    for (final bill in created.bills.where((b) => used(b.id))) {
       next = next.put(bill: bill);
     }
-    for (final category in _newCategories.where((c) => used(c.id))) {
+    for (final category in created.categories.where((c) => used(c.id))) {
       next = next.put(category: category);
     }
     return next;
   }
 
   String nameOf(String id) =>
-      _newFriends.where((f) => f.id == id).firstOrNull?.name ??
+      created.friends.where((f) => f.id == id).firstOrNull?.name ??
       ledger.nameOf(id);
 }
 
@@ -292,7 +303,8 @@ class ExpenseFlow extends CommandFlow with _Creates {
     this.existing,
     String? billId,
     String? categoryId,
-  }) {
+    NewRecords? created,
+  }) : created = created ?? NewRecords() {
     final e = existing;
     name = TextAsk(
       'What was it for?',
@@ -366,6 +378,8 @@ class ExpenseFlow extends CommandFlow with _Creates {
     preset = {if (billId != null) bill, if (categoryId != null) category};
   }
 
+  @override
+  final NewRecords created;
   final Expense? existing;
   late final TextAsk name;
   late final PickAsk category;
@@ -460,8 +474,13 @@ class ExpenseFlow extends CommandFlow with _Creates {
               detail: item.people.map(nameOf).join(', '),
             ),
         ],
-      // An expense that was just yours costs you all of it, as shown above.
-      if (!expense.personal)
+      // An expense that was just yours costs you all of it, as shown above,
+      // and an equal split is the same for everyone.
+      if (expense.split == SplitMode.equal &&
+          !expense.personal &&
+          shares.containsKey(me))
+        [Line('Your share', rupees(shares[me]!))]
+      else if (!expense.personal)
         [
           for (final id in expense.parts.keys)
             Line(
@@ -508,6 +527,10 @@ class ExpenseFlow extends CommandFlow with _Creates {
               rupees(share),
               detail: '$name is left out',
             ),
+            _ when after.limitsFor(expense.date) != null => _planLine(
+              after,
+              expense,
+            ),
             _ => Line(
               [
                 'Spent in ${monthName(expense.date)}',
@@ -519,6 +542,19 @@ class ExpenseFlow extends CommandFlow with _Creates {
           },
         ],
     ];
+  }
+
+  /// "Food after this: ₹179 left", from the month's plan.
+  Line _planLine(Ledger after, Expense expense) {
+    final rows = MonthMoney(after, expense.date, today: expense.date).plan;
+    final row =
+        rows.where((r) => r.id == expense.categoryId).firstOrNull ?? rows.last;
+    final left = row.limit - row.used;
+    return Line(
+      '${after.category(row.id)?.name ?? CategoryFlow.everythingElse} '
+          'after this',
+      '${rupees(left.abs())} ${left < 0 ? 'over' : 'left'}',
+    );
   }
 
   /// How much of [owed] has been paid toward this expense, if any.
@@ -540,7 +576,13 @@ class ExpenseFlow extends CommandFlow with _Creates {
 }
 
 class PaymentFlow extends CommandFlow with _Creates {
-  PaymentFlow(super.ledger, this.direction, {this.existing, String? friendId}) {
+  PaymentFlow(
+    super.ledger,
+    this.direction, {
+    this.existing,
+    String? friendId,
+    NewRecords? created,
+  }) : created = created ?? NewRecords() {
     final p = existing;
     final sent = direction == Direction.sent;
     amount = AmountAsk(
@@ -612,6 +654,8 @@ class PaymentFlow extends CommandFlow with _Creates {
     if (friendId != null) preset = {friend};
   }
 
+  @override
+  final NewRecords created;
   final Direction direction;
   final Payment? existing;
   late final AmountAsk amount;
