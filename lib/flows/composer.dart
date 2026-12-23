@@ -1,3 +1,5 @@
+import 'package:clock/clock.dart';
+
 import '../data/ledger.dart';
 import '../data/money.dart';
 import 'category_guess.dart';
@@ -15,12 +17,12 @@ export 'typed.dart';
 /// rest of the line is still being typed.
 class Composer {
   Composer(this.ledger, {this.billId, this.categoryId, DateTime? now})
-    : now = now ?? DateTime.now(),
+    : now = now ?? clock.now(),
       editing = false;
 
   /// Opens a saved [record], an [Expense], [Payment] or [Income], to change.
   Composer.edit(this.ledger, Object record, {DateTime? now})
-    : now = now ?? DateTime.now(),
+    : now = now ?? clock.now(),
       billId = null,
       categoryId = null,
       editing = true {
@@ -78,12 +80,8 @@ class Composer {
   void type(String text) {
     _text = text;
     if (editing) return;
-    _typed = readLine(
-      text,
-      friends: [...ledger.friends, ..._created.friends],
-      bills: [...ledger.bills, ..._created.bills],
-      now: now,
-    );
+    _typed = _read();
+    _meetStrangers();
     _flow = switch (_typed) {
       TypedNothing() || TypedSearch() => null,
       final TypedExpense t => _expense(t),
@@ -95,6 +93,47 @@ class Composer {
       final TypedIncome t => _income(t),
     };
   }
+
+  Typed _read() => readLine(
+    _text,
+    friends: [...ledger.friends, ..._created.friends],
+    bills: [...ledger.bills, ..._created.bills],
+    now: now,
+  );
+
+  /// Friends made from names in the line, by name. Kept, so a name typed
+  /// again is still the same person.
+  final _met = <String, Friend>{};
+  final _leftOut = <String>{};
+
+  /// Takes names that nobody has as new friends, since "with Kabir" means
+  /// sharing it with Kabir. They are saved only with the record, so nothing
+  /// comes of half a name on the way to a whole one.
+  void _meetStrangers() {
+    _created.friends.removeWhere(
+      (f) => _met.containsValue(f) && !_pickedPeople.contains(f.id),
+    );
+    _typed = _read();
+    final strangers = switch (_typed) {
+      TypedExpense(:final strangers) => strangers,
+      _ => const <String>[],
+    }.where((name) => !_leftOut.contains(name));
+    if (strangers.isEmpty) return;
+    for (final name in strangers) {
+      final friend = _met[name] ??= Friend(id: newId(), name: name);
+      if (!_created.friends.contains(friend)) _created.friends.add(friend);
+    }
+    _typed = _read();
+  }
+
+  /// Everyone picked by hand, who stay whatever the line says.
+  Set<String> get _pickedPeople => {
+    for (final flow in _flows.values)
+      if (flow is ExpenseFlow && _picked.contains(flow.people))
+        ...flow.people.selected
+      else if (flow is PaymentFlow && _picked.contains(flow.friend))
+        ?flow.friend.selected,
+  };
 
   String _nameOf(String friendId) =>
       _created.friends.where((f) => f.id == friendId).firstOrNull?.name ??
@@ -143,7 +182,10 @@ class Composer {
     });
     _fill(flow.category, () {
       flow.category.selected =
-          categoryId ?? guessCategory(ledger, t.name)?.id ?? '';
+          categoryId ??
+          guessCategory(ledger, t.name)?.id ??
+          _firstCategory(t.name)?.id ??
+          '';
     });
     _setDay(flow, t.day);
     return flow;
@@ -181,17 +223,40 @@ class Composer {
           ?.id ??
       flow.from.creator!.create(name);
 
-  /// Names in the line that aren't friends yet, to offer adding.
-  List<String> get strangers => switch (_typed) {
-    TypedExpense(:final strangers) when !editing => strangers,
-    _ => const [],
-  };
+  /// People in it who aren't friends yet and will be once it is saved.
+  List<Friend> get newFriends => [
+    for (final friend in _met.values)
+      if (switch (_flow) {
+        final ExpenseFlow flow => flow.people.selected.contains(friend.id),
+        final PaymentFlow flow => flow.friend.selected == friend.id,
+        _ => false,
+      })
+        friend,
+  ];
 
-  /// Adds [name] as a friend, saved with the record, and reads the line
-  /// again knowing them.
-  void addFriend(String name) {
-    _created.friends.add(Friend(id: newId(), name: name));
+  /// Says [friend] is only part of the name after all.
+  void leaveOut(Friend friend) {
+    _leftOut.add(friend.name);
+    for (final flow in _flows.values) {
+      if (flow is ExpenseFlow) flow.people.selected.remove(friend.id);
+    }
     type(_text);
+  }
+
+  final _started = <String, Category>{};
+
+  /// A first category for [name], for someone with none yet. With some
+  /// already, a new one is offered instead: they may have their own way.
+  Category? _firstCategory(String name) {
+    _created.categories.removeWhere(_started.containsValue);
+    if (ledger.categories.isNotEmpty || _created.categories.isNotEmpty) {
+      return null;
+    }
+    final kind = suggestCategory(name);
+    if (kind == null) return null;
+    final category = _started[kind] ??= Category(id: newId(), name: kind);
+    _created.categories.add(category);
+    return category;
   }
 
   /// A category to offer making, when this is an everyday kind of thing and

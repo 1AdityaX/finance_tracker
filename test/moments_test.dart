@@ -139,7 +139,7 @@ void main() {
       expect(guess.expenses.map((e) => e.name), [
         'Bus', 'Hostel', 'Café', 'Scooter', 'Dinner', //
       ]);
-      expect(guess.people, ['priya', 'rahul']);
+      expect(guess.people, ['rahul', 'priya']);
     });
 
     test('waits until it is over', () {

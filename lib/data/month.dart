@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'ledger.dart';
+import 'money.dart';
 import 'spending.dart';
 
 /// One line of a month's plan: a category's limit and what it has used, in
@@ -142,6 +143,76 @@ class MonthMoney {
   }();
 }
 
+/// The month in two short lines, about what can still be spent rather than
+/// what went wrong.
+({String first, String second}) monthHeadline(MonthMoney m) {
+  final name = monthName(m.month);
+  final budget = m.budget;
+  if (budget == null) {
+    return (
+      first: m.total == 0
+          ? 'Nothing spent in $name${m.today == null ? '' : ' yet'}'
+          : '${rupees(m.total)} spent in $name',
+      second: switch (_comparison(m)) {
+        final text? => text.replaceRange(0, 1, text[0].toUpperCase()),
+        null => '',
+      },
+    );
+  }
+  if (m.today == null) {
+    final left = budget - m.total;
+    return (
+      first: '${rupees(m.total)} spent in $name,',
+      second: left == 0
+          ? 'just what you planned'
+          : '${rupees(left.abs())} ${left > 0 ? 'under' : 'over'} your plan',
+    );
+  }
+  if (m.over > 0) {
+    return (
+      first: '$name’s plan is used up,',
+      second: 'by ${rupees(m.over)} so far',
+    );
+  }
+  final perDay = m.perDay;
+  final after = switch (perDay) {
+    null => 'and it’s the last day of $name',
+    0 =>
+      m.asides.keys.any((day) => day > m.today!)
+          ? 'and the rest is set aside'
+          : 'and nothing for the days after',
+    _ => 'then ${rupees(perDay)} a day',
+  };
+  if (m.left > 0) {
+    return (first: '${rupees(m.left)} left for today,', second: after);
+  }
+  return (
+    first: m.spent[m.today!] > 0
+        ? 'Today’s money is spent,'
+        : 'Nothing left for today,',
+    second: perDay == null || perDay == 0
+        ? after
+        : '${rupees(perDay)} a day from tomorrow',
+  );
+}
+
+/// How the month compares with the one before, or null when there is
+/// nothing to compare with. The current month is compared with the same days
+/// of last month, so one that has only begun isn't measured against a whole
+/// one.
+String? _comparison(MonthMoney m) {
+  final previous = DateTime(m.month.year, m.month.month - 1);
+  final before = Spending(m.ledger, previous, throughDay: m.today).total;
+  if (before == 0) return null;
+  final than = m.today == null ? monthName(previous) : 'this time last month';
+  final difference = m.total - before;
+  return switch (difference.sign) {
+    1 => '${rupees(difference)} more than $than',
+    -1 => '${rupees(-difference)} less than $than',
+    _ => 'the same as $than',
+  };
+}
+
 /// A plan to start from, worked out from what you usually spend.
 class PlanIdea {
   const PlanIdea({required this.usual, required this.months});
@@ -166,11 +237,13 @@ class PlanIdea {
 }
 
 /// Averages the three months before [now]'s, or as many as there are.
-/// With none, it stretches this month so far over the whole month.
+/// With none, it stretches this month so far over a whole month, once there
+/// is a week to go by. Before that [PlanIdea.usual] is all zero.
 PlanIdea planIdea(Ledger ledger, DateTime now) {
-  final first = ledger.expenses
-      .map((e) => DateTime(e.date.year, e.date.month))
+  final started = ledger.expenses
+      .map((e) => e.date)
       .fold<DateTime?>(null, (a, b) => a == null || b.isBefore(a) ? b : a);
+  final first = started == null ? null : DateTime(started.year, started.month);
   final totals = <String, int>{'': 0};
   void add(DateTime month) {
     for (final row in Spending(ledger, month).byCategory) {
@@ -191,10 +264,14 @@ PlanIdea planIdea(Ledger ledger, DateTime now) {
       months: months,
     );
   }
+  // Counted from the first record: days before it weren't free of spending,
+  // only of records.
+  final recorded = started == null ? 0 : now.day - started.day + 1;
+  if (recorded < 7) return PlanIdea(usual: totals, months: 0);
   add(now);
   final days = DateTime(now.year, now.month + 1, 0).day;
   return PlanIdea(
-    usual: totals.map((id, sum) => MapEntry(id, sum * days ~/ now.day)),
+    usual: totals.map((id, sum) => MapEntry(id, sum * days ~/ recorded)),
     months: 0,
   );
 }

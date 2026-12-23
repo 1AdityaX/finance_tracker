@@ -1,5 +1,6 @@
 import '../data/ledger.dart';
 import '../data/money.dart';
+import 'category_guess.dart';
 
 /// What one typed line means, like "235 snacks with Rahul and Priya".
 ///
@@ -478,13 +479,15 @@ class _Line {
     return null;
   }
 
-  /// Names after "with", or before "paid", that no friend has.
+  /// Names after "with", or before "paid", that no friend has. Things aren't
+  /// people: "coffee with cake" is about cake.
   List<String> _strangers() {
     final found = <String>[];
     void add(_Token? t) {
       if (t == null || t.isFriend || t.isAmount) return;
       if (!RegExp(r'^\p{L}{2,}$', unicode: true).hasMatch(t.key)) return;
       if (_nobody.contains(t.key) || _joins.contains(t.key)) return;
+      if (isThing(t.key)) return;
       final name = _capital(_strip(t.text));
       if (!found.contains(name)) found.add(name);
     }
@@ -492,6 +495,14 @@ class _Line {
     for (final (i, t) in tokens.indexed) {
       if (t.key == 'paid') {
         final by = _beside(i, 1)?.key == 'by';
+        // "Kabir paid 300 auto" and "Kabir paid me 300" name who paid;
+        // "Fees paid 5000" says what for.
+        final says = tokens
+            .skip(i + 1)
+            .any(
+              (t) => t.key == 'me' || !_edges.contains(t.key) && !t.isAmount,
+            );
+        if (!by && !says) continue;
         add(
           by
               ? _beside(tokens.indexWhere((t) => t.key == 'by', i), 1)

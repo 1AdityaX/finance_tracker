@@ -49,9 +49,12 @@ class Moment {
   }
 }
 
-/// Everyone but you in [e], including whoever paid, sorted by id.
+/// Everyone but you in [e], including whoever paid.
 List<String> othersIn(Expense e) =>
-    {...e.parts.keys, e.payerId}.where((id) => id != me).toList()..sort();
+    {...e.parts.keys, e.payerId}.where((id) => id != me).toList();
+
+/// The same for the same people, in whatever order they were added.
+String _together(Expense e) => (othersIn(e)..sort()).join('/');
 
 /// Everything recorded in [month], newest first, with what belongs together
 /// folded into one: a group's expenses, and expenses shared with the same
@@ -66,7 +69,7 @@ List<Moment> momentsIn(Ledger ledger, DateTime month) {
         ? 'bill/${e.billId}'
         : people.isEmpty
         ? 'one/${e.id}'
-        : 'day/${e.date.day}/${people.join('/')}';
+        : 'day/${e.date.day}/${_together(e)}';
     (folds[key] ??= []).add(e);
   }
   return [
@@ -106,8 +109,8 @@ TripGuess? guessTrip(Ledger ledger, DateTime now) {
   ]..sort((a, b) => a.date.compareTo(b.date));
   final bySet = <String, List<Expense>>{};
   for (final e in open) {
-    final people = othersIn(e);
-    if (people.isNotEmpty) (bySet[people.join('/')] ??= []).add(e);
+    final people = _together(e);
+    if (people.isNotEmpty) (bySet[people] ??= []).add(e);
   }
   TripGuess? best;
   for (final list in bySet.values) {
@@ -169,7 +172,7 @@ List<Expense> usuals(Ledger ledger, DateTime now, {int limit = 3}) {
     if (e.payerId != me || e.date.isBefore(since) || e.date.isAfter(now)) {
       continue;
     }
-    final key = '${e.name.toLowerCase()}|${othersIn(e).join('/')}';
+    final key = '${e.name.toLowerCase()}|${_together(e)}';
     (kinds[key] ??= []).add(e);
   }
   int score(List<Expense> list) =>

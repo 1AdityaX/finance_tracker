@@ -56,12 +56,19 @@ const _kinds = [
 /// Names for a first set of categories, for someone who has none.
 const starterCategories = ['Food', 'Travel', 'Fun', 'Shopping'];
 
+/// The words that say what [text] is, without plurals: "Medicals" and
+/// "medical" are the same.
 Set<String> _words(String text) => {
   for (final w in text.toLowerCase().split(
     RegExp(r'[^\p{L}\p{N}]+', unicode: true),
   ))
-    if (w.length > 2) w,
+    if (w.length > 2)
+      w.length > 3 && w.endsWith('s') ? w.substring(0, w.length - 1) : w,
 };
+
+/// Whether [word] is an everyday thing or kind of spending, not a name.
+bool isThing(String word) =>
+    _kindOf(_words(word)) != null || kindOfCategory(word) != null;
 
 /// The category an expense called [name] most likely belongs in: the one you
 /// gave it last time, then one you gave something sharing a word with it,

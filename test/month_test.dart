@@ -133,6 +133,60 @@ void main() {
     expect(money(planned([own(1, 3500)])).cover, isNull);
   });
 
+  group('monthHeadline', () {
+    String line(Ledger ledger, [DateTime? today]) {
+      final h = monthHeadline(money(ledger, today));
+      return '${h.first} ${h.second}';
+    }
+
+    test('says what today and the days after can take', () {
+      expect(
+        line(planned([own(1, 1200), own(23, 50)])),
+        '₹150 left for today, then ₹200 a day',
+      );
+      expect(
+        line(planned([own(1, 1200), own(23, 400)])),
+        'Today’s money is spent, ₹175 a day from tomorrow',
+      );
+      expect(
+        line(planned([own(1, 3100)])),
+        'December’s plan is used up, by ₹100 so far',
+      );
+      expect(
+        line(planned([own(1, 1200)]), DateTime(2026, 12, 31)),
+        '₹1,800 left for today, and it’s the last day of December',
+      );
+      expect(
+        line(planned([own(1, 1200)]).setAside(DateTime(2026, 12, 31), 180000)),
+        'Nothing left for today, and the rest is set aside',
+      );
+    });
+
+    test('sums a past month up against its plan', () {
+      final later = DateTime(2027, 1, 3);
+      expect(
+        line(planned([own(1, 1200)]), later),
+        '₹1,200 spent in December, ₹1,800 under your plan',
+      );
+    });
+
+    test('compares with last month when there is no plan', () {
+      expect(line(ledgerWith()), 'Nothing spent in December yet ');
+      expect(
+        line(
+          ledgerWith(
+            expenses: [
+              own(1, 1200),
+              own(2, 1000, month: 11),
+              own(28, 900, month: 11),
+            ],
+          ),
+        ),
+        '₹1,200 spent in December ₹200 more than this time last month',
+      );
+    });
+  });
+
   group('planIdea', () {
     test('averages up to three earlier months and rounds up', () {
       final idea = planIdea(
@@ -161,11 +215,16 @@ void main() {
       expect(idea.usual[''], 40000);
     });
 
-    test('stretches this month when it is all there is', () {
-      final idea = planIdea(ledgerWith(expenses: [own(3, 2300)]), now);
+    test('stretches this month from its first record', () {
+      // ₹2,100 over 21 days.
+      final idea = planIdea(ledgerWith(expenses: [own(3, 2100)]), now);
       expect(idea.months, 0);
       expect(idea.usual[''], 310000);
+    });
+
+    test('says nothing until there is a week to go by', () {
       expect(planIdea(Ledger.empty, now).usual, {'': 0});
+      expect(planIdea(ledgerWith(expenses: [own(18, 90)]), now).usual, {'': 0});
     });
 
     test('rounds to easy amounts', () {

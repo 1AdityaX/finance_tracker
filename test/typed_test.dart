@@ -195,6 +195,10 @@ void main() {
     expect(at('300 lunch with friends').strangers, isEmpty);
     expect(at('i paid 300 for lunch').strangers, isEmpty);
     expect(at('i paid 300 for lunch').name, 'Lunch');
+    // Things and fees aren't people.
+    expect(at('90 coffee with cake').strangers, isEmpty);
+    expect(at('fees paid 5000').strangers, isEmpty);
+    expect(at('rent paid 5000 for flat').strangers, isEmpty);
   });
 
   group('guessCategory', () {
@@ -235,6 +239,7 @@ void main() {
       expect(guessCategory(ledgerWith(), 'Biryani'), isNull);
       expect(suggestCategory('Biryani'), 'Food');
       expect(suggestCategory('Xyzzy'), isNull);
+      expect(kindOfCategory('Medicals'), 'Health');
     });
   });
 }

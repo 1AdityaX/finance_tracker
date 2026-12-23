@@ -52,20 +52,53 @@ void main() {
     expect(e.parts.keys, contains('rahul'));
   });
 
-  test('someone new is added only when asked, and saved with it', () {
-    final c = compose('235 snacks with kabir');
-    expect(c.strangers, ['Kabir']);
-    expect(c.after.friends, hasLength(2));
-    c.addFriend('Kabir');
-    expect(c.strangers, isEmpty);
+  test('someone new is in it, and saved only with it', () {
+    final c = compose('235 snacks with kab');
+    c.type('235 snacks with kabir');
+    expect(c.newFriends.single.name, 'Kabir');
+    expect((c.flow! as ExpenseFlow).people.choices(), hasLength(3));
     final after = c.after;
-    expect(after.friends.last.name, 'Kabir');
+    expect(after.friends.map((f) => f.name), ['Rahul', 'Priya', 'Kabir']);
     expect(after.expenses.single.name, 'Snacks');
     expect(after.expenses.single.parts, hasLength(2));
-    // They are still known when it turns into a payment.
+    // The same person when it turns into a payment.
     c.type('kabir paid me 235');
     expect(c.after.payments.single.friendId, after.friends.last.id);
     expect(c.after.friends.last.name, 'Kabir');
+    // And gone without a trace when the line no longer has them.
+    c.type('235 snacks');
+    expect(c.newFriends, isEmpty);
+    expect(c.after.friends, hasLength(2));
+  });
+
+  test('a name can be left out, and stays in the words', () {
+    final c = compose('500 phone with Case');
+    c.leaveOut(c.newFriends.single);
+    expect(c.newFriends, isEmpty);
+    expect(c.after.friends, hasLength(2));
+    expect(c.after.expenses.single.name, 'Phone with Case');
+    expect(c.after.expenses.single.personal, isTrue);
+  });
+
+  test('someone new who is then picked by hand stays', () {
+    final c = compose('235 snacks with kabir');
+    final flow = c.flow! as ExpenseFlow;
+    flow.people.selected.add('rahul');
+    c
+      ..pick(flow.people)
+      ..type('240 snacks');
+    expect(c.after.expenses.single.parts, hasLength(3));
+    expect(c.after.friends, hasLength(3));
+  });
+
+  test('a first category comes with the first expense', () {
+    final c = compose('150 biryani', Ledger.empty);
+    expect(c.after.categories.single.name, 'Food');
+    c.type('150 bus');
+    expect(c.after.categories.single.name, 'Travel');
+    expect(c.after.expenses.single.categoryId, c.after.categories.single.id);
+    c.type('150 xyzzy');
+    expect(c.after.categories, isEmpty);
   });
 
   test('offers a category when you have none for it', () {
