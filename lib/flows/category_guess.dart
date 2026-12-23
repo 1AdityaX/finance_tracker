@@ -87,14 +87,23 @@ Category? guessCategory(Ledger ledger, String name) {
   final kind = _kindOf(words);
   if (kind != null) {
     for (final c in ledger.categories) {
-      final names = _words(c.name);
-      if (names.contains(kind.name.toLowerCase()) ||
-          names.any(_words(kind.others).contains)) {
-        return c;
-      }
+      if (kindOfCategory(c.name) == kind.name) return c;
     }
   }
   return ledger.category(alike?.categoryId);
+}
+
+/// Which everyday kind a category called [name] is, like "Food" for
+/// "Eating out", or null for one of your own.
+String? kindOfCategory(String name) {
+  final words = _words(name);
+  for (final kind in _kinds) {
+    if (words.contains(kind.name.toLowerCase()) ||
+        words.any(_words(kind.others).contains)) {
+      return kind.name;
+    }
+  }
+  return _kindOf(words)?.name;
 }
 
 /// What a category for [name] could be called, when you have none for it.

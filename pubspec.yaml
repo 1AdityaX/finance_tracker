@@ -19,3 +19,9 @@ dev_dependencies:
   sqflite_common_ffi: ^2.3.6
 flutter:
   uses-material-design: true
+  fonts:
+    - family: Anek Latin
+      fonts:
+        - asset: assets/fonts/AnekLatin.ttf
+  licenses:
+    - assets/fonts/AnekLatin-OFL.txt
