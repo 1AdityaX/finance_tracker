@@ -21,8 +21,8 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   fonts:
-    - family: Anek Latin
+    - family: Figtree
       fonts:
-        - asset: assets/fonts/AnekLatin.ttf
+        - asset: assets/fonts/Figtree.ttf
   licenses:
-    - assets/fonts/AnekLatin-OFL.txt
+    - assets/fonts/Figtree-OFL.txt

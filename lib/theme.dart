@@ -136,11 +136,11 @@ ThemeData buildTheme(Brightness brightness) {
       hintStyle: TextStyle(color: scheme.onSurfaceVariant),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide(color: scheme.outlineVariant, width: 2),
+        borderSide: BorderSide(color: scheme.outlineVariant, width: 1.5),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide(color: scheme.outlineVariant, width: 2),
+        borderSide: BorderSide(color: scheme.outlineVariant, width: 1.5),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
@@ -149,9 +149,9 @@ ThemeData buildTheme(Brightness brightness) {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        minimumSize: const Size.fromHeight(56),
-        textStyle: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-        shape: rounded(18),
+        minimumSize: const Size.fromHeight(50),
+        textStyle: text.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+        shape: rounded(16),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
@@ -165,10 +165,10 @@ ThemeData buildTheme(Brightness brightness) {
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         foregroundColor: scheme.onSurface,
-        minimumSize: const Size.fromHeight(52),
+        minimumSize: const Size.fromHeight(48),
         textStyle: text.labelLarge,
-        side: BorderSide(color: scheme.outlineVariant, width: 2),
-        shape: rounded(18),
+        side: BorderSide(color: scheme.outlineVariant, width: 1.5),
+        shape: rounded(16),
       ),
     ),
     chipTheme: ChipThemeData(
@@ -177,9 +177,9 @@ ThemeData buildTheme(Brightness brightness) {
       checkmarkColor: scheme.onPrimary,
       labelStyle: text.labelLarge,
       secondaryLabelStyle: text.labelLarge?.copyWith(color: scheme.onPrimary),
-      side: BorderSide(color: scheme.outlineVariant, width: 2),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
-      shape: rounded(14),
+      side: BorderSide(color: scheme.outlineVariant, width: 1.5),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
+      shape: rounded(12),
       showCheckmark: false,
     ),
     bottomSheetTheme: BottomSheetThemeData(
@@ -209,47 +209,37 @@ ThemeData buildTheme(Brightness brightness) {
   );
 }
 
-const _family = 'Anek Latin';
+const _family = 'Figtree';
 
-/// Headings are set narrower, so a whole sentence fits in two lines.
+/// Sizes stay close together and weights light, so a screen reads quietly:
+/// one sentence leads, names and amounts follow, and the rest steps back.
 TextTheme _text(Color ink) {
-  TextStyle style(
-    double size,
-    FontWeight weight,
-    double height, {
-    bool narrow = false,
-  }) => TextStyle(
+  TextStyle style(double size, FontWeight weight, double height) => TextStyle(
     fontFamily: _family,
     fontSize: size,
     fontWeight: weight,
     height: height,
-    letterSpacing: 0,
+    letterSpacing: size >= 22 ? -0.3 : 0,
     color: ink,
     leadingDistribution: TextLeadingDistribution.even,
-    fontVariations: narrow ? const [FontVariation.width(88)] : null,
   );
-  final (w4, w5, w6, w7) = (
-    FontWeight.w400,
-    FontWeight.w500,
-    FontWeight.w600,
-    FontWeight.w700,
-  );
+  final (w4, w5, w6) = (FontWeight.w400, FontWeight.w500, FontWeight.w600);
   return TextTheme(
-    displayLarge: style(48, w7, 1.08, narrow: true),
-    displayMedium: style(40, w7, 1.08, narrow: true),
-    displaySmall: style(34, w7, 1.1, narrow: true),
-    headlineLarge: style(34, w7, 1.1, narrow: true),
-    headlineMedium: style(30, w7, 1.12, narrow: true),
-    headlineSmall: style(26, w7, 1.15, narrow: true),
-    titleLarge: style(20, w7, 1.25),
-    titleMedium: style(17, w6, 1.3),
-    titleSmall: style(16, w6, 1.3),
-    bodyLarge: style(17, w4, 1.4),
-    bodyMedium: style(16, w4, 1.4),
-    bodySmall: style(14.5, w4, 1.35),
-    labelLarge: style(16, w6, 1.3),
-    labelMedium: style(14, w5, 1.3),
-    labelSmall: style(13, w5, 1.3),
+    displayLarge: style(36, w6, 1.15),
+    displayMedium: style(32, w6, 1.15),
+    displaySmall: style(26, w6, 1.22),
+    headlineLarge: style(26, w6, 1.22),
+    headlineMedium: style(24, w6, 1.25),
+    headlineSmall: style(20, w6, 1.3),
+    titleLarge: style(17, w6, 1.3),
+    titleMedium: style(15.5, w5, 1.35),
+    titleSmall: style(14, w5, 1.35),
+    bodyLarge: style(15.5, w4, 1.45),
+    bodyMedium: style(14.5, w4, 1.45),
+    bodySmall: style(13, w4, 1.4),
+    labelLarge: style(14.5, w5, 1.3),
+    labelMedium: style(13, w5, 1.3),
+    labelSmall: style(12, w5, 1.3),
   );
 }
 

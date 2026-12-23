@@ -112,7 +112,7 @@ class SectionHeader extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     // A button is taller than the title, so it takes some of the spacing.
     padding: action == null
-        ? const EdgeInsets.fromLTRB(20, 28, 20, 4)
+        ? const EdgeInsets.fromLTRB(20, 24, 20, 4)
         : const EdgeInsets.fromLTRB(20, 20, 8, 0),
     child: Row(
       children: [

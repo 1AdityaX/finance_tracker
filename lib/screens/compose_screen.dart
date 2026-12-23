@@ -303,7 +303,9 @@ class _ComposeScreenState extends State<ComposeScreen> {
       maxLength: 120,
       textCapitalization: TextCapitalization.sentences,
       textInputAction: TextInputAction.done,
-      style: Theme.of(context).textTheme.titleLarge,
+      style: Theme.of(
+        context,
+      ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w500),
       decoration: InputDecoration(
         hintText: 'Like: 235 snacks',
         counterText: '',
@@ -497,7 +499,8 @@ class _ComposeScreenState extends State<ComposeScreen> {
           )
         : Padding(
             padding: padding,
-            child: Wrap(spacing: 8, runSpacing: 8, children: chips),
+            // Each already has space around it to be easy to tap.
+            child: Wrap(spacing: 8, runSpacing: 4, children: chips),
           );
   }
 

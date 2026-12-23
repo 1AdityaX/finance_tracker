@@ -83,7 +83,7 @@ class MonthHero extends StatelessWidget {
           SizedBox(height: compact ? 8 : 14),
           DayBars(
             money: money,
-            height: compact ? 52 : 112,
+            height: compact ? 48 : 96,
             selected: selected,
             onSelect: onSelect,
           ),
@@ -261,7 +261,7 @@ class _DayLabels extends StatelessWidget {
                   day == today ? 'Today' : '$day',
                   maxLines: 1,
                   style: day == today || day == selected
-                      ? style?.copyWith(fontWeight: FontWeight.w700)
+                      ? style?.copyWith(fontWeight: FontWeight.w600)
                       : style,
                 ),
               ),

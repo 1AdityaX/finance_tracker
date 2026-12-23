@@ -17,13 +17,13 @@ class ColorBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    width: 40,
-    height: 40,
+    width: 36,
+    height: 36,
     decoration: BoxDecoration(
       color: color,
-      borderRadius: BorderRadius.circular(13),
+      borderRadius: BorderRadius.circular(11),
     ),
-    child: Icon(icon, size: 22, color: Colors.white),
+    child: Icon(icon, size: 19, color: Colors.white),
   );
 }
 
@@ -65,9 +65,9 @@ class EntryRow extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 60),
+            constraints: const BoxConstraints(minHeight: 54),
             child: Padding(
-              padding: EdgeInsets.fromLTRB(inset, 8, 20, 8),
+              padding: EdgeInsets.fromLTRB(inset, 7, 20, 7),
               child: Row(
                 children: [
                   if (badge case final badge?) ...[

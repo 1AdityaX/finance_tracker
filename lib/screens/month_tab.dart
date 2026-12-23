@@ -576,11 +576,11 @@ class _MonthTabState extends State<MonthTab> {
             showBadge: false,
             showPeople: false,
             showGroup: false,
-            inset: 72,
+            inset: 68,
           ),
         if (more case (final label, final tap))
           Padding(
-            padding: const EdgeInsets.only(left: 60, right: 20),
+            padding: const EdgeInsets.only(left: 56, right: 20),
             child: Align(
               alignment: Alignment.centerLeft,
               child: TextButton(onPressed: tap, child: Text(label)),

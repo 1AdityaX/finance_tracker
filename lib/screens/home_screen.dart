@@ -23,7 +23,11 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
-  static const _tabs = ['Month', 'Plan', 'People'];
+  static const _tabs = [
+    ('Month', Icons.calendar_today_outlined, Icons.calendar_today),
+    ('Plan', Icons.pie_chart_outline, Icons.pie_chart),
+    ('People', Icons.people_outline, Icons.people),
+  ];
   int _tab = 0;
 
   Store get store => widget.store;
@@ -99,48 +103,31 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             child: MediaQuery.withClampedTextScaling(
               maxScaleFactor: 1.3,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
                 child: Column(
                   spacing: 6,
                   children: [
                     OutlinedButton(
                       style: OutlinedButton.styleFrom(
                         foregroundColor: scheme.onSurfaceVariant,
-                        alignment: Alignment.centerLeft,
-                        minimumSize: const Size.fromHeight(54),
-                        textStyle: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w500,
-                        ),
-                        side: BorderSide(color: scheme.onSurface, width: 2),
+                        backgroundColor: scheme.surface,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        minimumSize: const Size.fromHeight(48),
+                        textStyle: theme.textTheme.bodyLarge,
                       ),
                       onPressed: _add,
-                      child: const Text('What did you spend?'),
+                      child: Row(
+                        spacing: 10,
+                        children: [
+                          Icon(Icons.add, size: 22, color: scheme.onSurface),
+                          const Expanded(child: Text('What did you spend?')),
+                        ],
+                      ),
                     ),
                     Row(
-                      spacing: 8,
                       children: [
-                        for (final (i, name) in _tabs.indexed)
-                          Expanded(
-                            child: Semantics(
-                              selected: _tab == i,
-                              child: TextButton(
-                                style: TextButton.styleFrom(
-                                  backgroundColor: _tab == i ? here : null,
-                                  foregroundColor: _tab == i
-                                      ? look.onHero
-                                      : scheme.onSurface,
-                                  padding: EdgeInsets.zero,
-                                ),
-                                onPressed: () => setState(() => _tab = i),
-                                child: Text(
-                                  name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.fade,
-                                  softWrap: false,
-                                ),
-                              ),
-                            ),
-                          ),
+                        for (final (i, tab) in _tabs.indexed)
+                          Expanded(child: _tabButton(i, tab, here)),
                       ],
                     ),
                   ],
@@ -149,6 +136,54 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  /// An icon to find it by, with its name small underneath for the first
+  /// few times and for icons that could mean several things.
+  Widget _tabButton(int i, (String, IconData, IconData) tab, Color here) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final on = _tab == i;
+    final (name, icon, filled) = tab;
+    return Semantics(
+      button: true,
+      selected: on,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () => setState(() => _tab = i),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Column(
+            spacing: 2,
+            children: [
+              AnimatedContainer(
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 180),
+                width: 56,
+                height: 30,
+                decoration: BoxDecoration(
+                  color: on ? here : here.withValues(alpha: 0),
+                  borderRadius: BorderRadius.circular(15),
+                ),
+                child: Icon(
+                  on ? filled : icon,
+                  size: 21,
+                  color: on ? Look.of(context).onHero : scheme.onSurfaceVariant,
+                ),
+              ),
+              Text(
+                name,
+                maxLines: 1,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: on ? scheme.onSurface : scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

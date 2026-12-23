@@ -514,7 +514,11 @@ void main() {
       await tester.tapDay(31);
       for (var i = 0; i < 9; i++) {
         // Quicker than each save, as thumbs are.
-        await tester.tap(find.byIcon(Icons.add));
+        await tester.tap(
+          find.byWidgetPredicate(
+            (w) => w is Icon && w.semanticLabel == 'Set ₹100 more',
+          ),
+        );
       }
       await tester.pumpAndSettle();
       expect(find.text('₹900 set aside'), findsOneWidget);
@@ -883,6 +887,17 @@ void main() {
     storage.json = jsonEncode(ledgerWith().toJson());
     await tester.tapText('Try again');
     expect(find.text('What did you spend?'), findsOneWidget);
+  });
+
+  appTest('each tab has an icon, filled in while you are on it', (
+    tester,
+  ) async {
+    await pumpApp(tester, ledgerWith());
+    expect(find.byIcon(Icons.calendar_today), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.pie_chart_outline));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.pie_chart), findsOneWidget);
+    expect(find.text('Know what’s left for today'), findsOneWidget);
   });
 
   appTest('back goes to Month before it leaves', (tester) async {

@@ -154,7 +154,7 @@ lib/
     rows.dart            Rows for records and lists
     money_field.dart     Money fields that take sums, and the + − × ÷ keys
     widgets.dart         Shared headings, labels, and the undo message
-assets/fonts/            Anek Latin, by Ek Type, under the SIL Open Font License
+assets/fonts/            Figtree, by Erik Kennedy, under the SIL Open Font License
 test/                    Unit tests for data, reading lines and flows, widget tests for the app
 ```
 
