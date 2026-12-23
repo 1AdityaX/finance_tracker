@@ -59,7 +59,7 @@ class Store extends ChangeNotifier {
   Store(this._storage);
   final Storage _storage;
   static const _undoLimit = 50;
-  final _undo = <({String label, Ledger before})>[];
+  final _undo = <({String label, Ledger before, Object? step})>[];
 
   Ledger _ledger = Ledger.empty;
   Ledger get ledger => _ledger;
@@ -99,9 +99,15 @@ class Store extends ChangeNotifier {
   }
 
   /// Saves [next] and remembers the current ledger so [undo] can restore it.
-  Future<void> save(Ledger next, String label) async {
+  ///
+  /// Saves in a row with the same [step], like taps on a plus button, are
+  /// undone together.
+  Future<void> save(Ledger next, String label, {Object? step}) async {
     await _storage.write(jsonEncode(next.toJson()));
-    _undo.add((label: label, before: _ledger));
+    final last = _undo.lastOrNull;
+    final before = step != null && last?.step == step ? last!.before : _ledger;
+    if (!identical(before, _ledger)) _undo.removeLast();
+    _undo.add((label: label, before: before, step: step));
     if (_undo.length > _undoLimit) _undo.removeAt(0);
     _ledger = next;
     notifyListeners();
@@ -127,9 +133,10 @@ Ledger decodeLedger(String source) {
   final json = (jsonDecode(source) as Map).cast<String, Object?>();
   return switch (json['version']) {
     // Version 2 had no categories, until version 4 a payment named at most
-    // one expense, until version 5 there was no money in, and until version 6
-    // no split by item. Ledger.fromJson reads them all.
-    2 || 3 || 4 || 5 || Ledger.version => Ledger.fromJson(json),
+    // one expense, until version 5 there was no money in, until version 6 no
+    // split by item, and until version 7 no plans. Ledger.fromJson reads
+    // them all.
+    2 || 3 || 4 || 5 || 6 || Ledger.version => Ledger.fromJson(json),
     null when json.containsKey('purchases') => _fromVersion1(json),
     _ => throw const FormatException(
       'These records were saved by a newer version of Between.',

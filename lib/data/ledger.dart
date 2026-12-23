@@ -104,6 +104,64 @@ class Income {
   );
 }
 
+/// What you mean to spend in a month, by category. It holds for the months
+/// after it too, until one has a plan of its own.
+class Plan {
+  const Plan({required this.id, required this.limits, this.moves = const {}});
+
+  /// The month it starts, as [monthId] writes it.
+  final String id;
+
+  /// The most to spend in each category, in paise, by category id. The id ''
+  /// is everything else: expenses with no category, or in one without a limit.
+  final Map<String, int> limits;
+
+  /// Money moved between categories in this month alone, in paise. Adds up
+  /// to zero, and the months after go back to [limits].
+  final Map<String, int> moves;
+
+  /// "2026-12", so ids sort by month.
+  static String monthId(DateTime date) =>
+      '${'${date.year}'.padLeft(4, '0')}-${'${date.month}'.padLeft(2, '0')}';
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'limits': limits,
+    if (moves.isNotEmpty) 'moves': moves,
+  };
+  factory Plan.fromJson(Map<String, Object?> json) => Plan(
+    id: json['id']! as String,
+    limits: (json['limits']! as Map).cast<String, int>(),
+    moves: (json['moves'] as Map? ?? const {}).cast<String, int>(),
+  );
+}
+
+/// Money kept back for a day to come, like a birthday. One per day.
+class Aside {
+  Aside({required this.date, required this.amount, this.note})
+    : id = dayId(date);
+
+  final String id;
+  final DateTime date;
+
+  /// In paise.
+  final int amount;
+
+  /// What it is for, like "Priya’s birthday".
+  final String? note;
+
+  /// "2026-12-31".
+  static String dayId(DateTime date) =>
+      '${Plan.monthId(date)}-${'${date.day}'.padLeft(2, '0')}';
+
+  Map<String, Object?> toJson() => {'id': id, 'amount': amount, 'note': ?note};
+  factory Aside.fromJson(Map<String, Object?> json) => Aside(
+    date: DateTime.parse(json['id']! as String),
+    amount: json['amount']! as int,
+    note: json['note'] as String?,
+  );
+}
+
 /// How an expense is divided between the people in it.
 enum SplitMode {
   /// Everyone pays the same.
@@ -186,6 +244,7 @@ class Expense {
     required this.date,
     this.categoryId,
     this.items = const [],
+    this.loose = false,
   });
   final String id;
   final String billId;
@@ -206,6 +265,32 @@ class Expense {
 
   /// What was bought, when it is split by item.
   final List<Item> items;
+
+  /// True once you've said it isn't part of a trip, so it isn't offered as
+  /// one again.
+  final bool loose;
+
+  /// A copy in another bill, or marked as not part of a trip.
+  Expense copyWith({String? billId, bool? loose}) =>
+      _copy(billId: billId, loose: loose, categoryId: categoryId);
+
+  Expense withoutCategory() => _copy(categoryId: null);
+
+  Expense _copy({String? billId, bool? loose, required String? categoryId}) =>
+      Expense(
+        id: id,
+        billId: billId ?? this.billId,
+        name: name,
+        amount: amount,
+        quantity: quantity,
+        payerId: payerId,
+        split: split,
+        parts: parts,
+        date: date,
+        categoryId: categoryId,
+        items: items,
+        loose: loose ?? this.loose,
+      );
 
   /// Just yours: you paid and nobody shared it.
   bool get personal => payerId == me && parts.keys.every((id) => id == me);
@@ -234,6 +319,7 @@ class Expense {
     'date': date.toIso8601String(),
     'category': ?categoryId,
     if (items.isNotEmpty) 'items': [for (final i in items) i.toJson()],
+    if (loose) 'loose': true,
   };
   factory Expense.fromJson(Map<String, Object?> json) => Expense(
     id: json['id']! as String,
@@ -250,6 +336,7 @@ class Expense {
       for (final i in json['items'] as List? ?? const [])
         Item.fromJson((i as Map).cast<String, Object?>()),
     ],
+    loose: json['loose'] as bool? ?? false,
   );
 }
 
@@ -322,6 +409,8 @@ class Ledger {
     required this.payments,
     this.categories = const [],
     this.incomes = const [],
+    this.plans = const [],
+    this.asides = const [],
   });
 
   static final empty = Ledger(
@@ -339,6 +428,8 @@ class Ledger {
   final List<Payment> payments;
   final List<Category> categories;
   final List<Income> incomes;
+  final List<Plan> plans;
+  final List<Aside> asides;
 
   Friend? friend(String id) => friends.where((f) => f.id == id).firstOrNull;
   Bill? bill(String id) => bills.where((b) => b.id == id).firstOrNull;
@@ -353,6 +444,41 @@ class Ledger {
     for (final i in incomes.toList()..sort((a, b) => b.date.compareTo(a.date)))
       i.from,
   }.toList();
+
+  /// What you mean to spend in [month] in each category, in paise, by id,
+  /// from the latest plan made by then. The id '' is everything else. Null
+  /// when there is no plan yet.
+  ///
+  /// Limits on categories that are gone count as everything else, and ones
+  /// left out of your spending don't count at all.
+  Map<String, int>? limitsFor(DateTime month) {
+    final id = Plan.monthId(month);
+    final plan = _planFor(id);
+    if (plan == null) return null;
+    final known = {for (final c in categories) c.id: c.counted};
+    final limits = {'': 0};
+    void add(Map<String, int> amounts) {
+      for (final MapEntry(:key, :value) in amounts.entries) {
+        if (known[key] == false) continue;
+        final into = known.containsKey(key) ? key : '';
+        limits[into] = (limits[into] ?? 0) + value;
+      }
+    }
+
+    add(plan.limits);
+    if (plan.id == id) add(plan.moves);
+    return limits.map((key, value) => MapEntry(key, math.max(value, 0)));
+  }
+
+  Plan? _planFor(String monthId) => plans
+      .where((p) => p.id.compareTo(monthId) <= 0)
+      .fold(null, (a, b) => a == null || b.id.compareTo(a.id) > 0 ? b : a);
+
+  /// What is kept back for [day], if anything.
+  Aside? aside(DateTime day) {
+    final id = Aside.dayId(day);
+    return asides.where((a) => a.id == id).firstOrNull;
+  }
 
   /// "You" for the device owner, otherwise the friend's name.
   String nameOf(String personId) =>
@@ -588,6 +714,7 @@ class Ledger {
     Expense? expense,
     Payment? payment,
     Income? income,
+    Plan? plan,
   }) {
     var next = _put(payments, payment, (p) => p.id);
     final old = expenses.where((e) => e.id == expense?.id).firstOrNull;
@@ -610,7 +737,87 @@ class Ledger {
       payments: next,
       categories: _put(categories, category, (c) => c.id),
       incomes: _put(incomes, income, (i) => i.id),
+      plans: _put(plans, plan, (p) => p.id),
+      asides: asides,
     );
+  }
+
+  /// Plans to spend [limit] on [categoryId] in [month] and the months after.
+  Ledger withLimit(DateTime month, String categoryId, int limit) {
+    final id = Plan.monthId(month);
+    final plan = _planFor(id);
+    final moves = plan?.id == id ? plan!.moves : const <String, int>{};
+    return put(
+      plan: Plan(
+        id: id,
+        limits: {
+          ...?plan?.limits,
+          categoryId: math.max(limit - (moves[categoryId] ?? 0), 0),
+        },
+        moves: moves,
+      ),
+    );
+  }
+
+  /// Takes [categoryId] out of the plan from [month] on, so its spending
+  /// counts as everything else.
+  Ledger withoutLimit(DateTime month, String categoryId) {
+    final id = Plan.monthId(month);
+    final plan = _planFor(id);
+    if (plan == null) return this;
+    return put(
+      plan: Plan(
+        id: id,
+        limits: {...plan.limits}..remove(categoryId),
+        moves: plan.id == id
+            ? _fold(plan.moves, categoryId)
+            : const <String, int>{},
+      ),
+    );
+  }
+
+  /// Moves [amount] of [month]'s plan from one category to another, for that
+  /// month alone.
+  Ledger movePlanned(
+    DateTime month, {
+    required String from,
+    required String to,
+    required int amount,
+  }) {
+    final id = Plan.monthId(month);
+    final plan = _planFor(id);
+    if (plan == null) return this;
+    final moves = plan.id == id ? {...plan.moves} : <String, int>{};
+    moves[from] = (moves[from] ?? 0) - amount;
+    moves[to] = (moves[to] ?? 0) + amount;
+    return put(
+      plan: Plan(id: id, limits: plan.limits, moves: moves),
+    );
+  }
+
+  /// Keeps [amount] back for [day], or nothing when it is zero.
+  Ledger setAside(DateTime day, int amount, {String? note}) {
+    final id = Aside.dayId(day);
+    return _copy(
+      asides: amount <= 0
+          ? asides.where((a) => a.id != id).toList()
+          : _put(
+              asides,
+              Aside(
+                date: DateTime(day.year, day.month, day.day),
+                amount: amount,
+                note: note,
+              ),
+              (a) => a.id,
+            ),
+    );
+  }
+
+  /// [amounts] with what [id] had added to everything else.
+  static Map<String, int> _fold(Map<String, int> amounts, String id) {
+    final part = amounts[id];
+    if (part == null) return amounts;
+    return {...amounts, '': (amounts[''] ?? 0) + part}..remove(id);
   }
 
   Ledger removeFriend(String id) =>
@@ -653,24 +860,16 @@ class Ledger {
   Ledger removePayment(String id) =>
       _copy(payments: payments.where((p) => p.id != id).toList());
 
-  /// Removes a category. Its expenses stay, with no category.
+  /// Removes a category. Its expenses stay, with no category, and what was
+  /// planned for it goes to everything else.
   Ledger removeCategory(String id) => _copy(
     categories: categories.where((c) => c.id != id).toList(),
     expenses: [
-      for (final e in expenses)
-        e.categoryId == id
-            ? Expense(
-                id: e.id,
-                billId: e.billId,
-                name: e.name,
-                amount: e.amount,
-                quantity: e.quantity,
-                payerId: e.payerId,
-                split: e.split,
-                parts: e.parts,
-                date: e.date,
-              )
-            : e,
+      for (final e in expenses) e.categoryId == id ? e.withoutCategory() : e,
+    ],
+    plans: [
+      for (final p in plans)
+        Plan(id: p.id, limits: _fold(p.limits, id), moves: _fold(p.moves, id)),
     ],
   );
 
@@ -684,6 +883,8 @@ class Ledger {
     List<Payment>? payments,
     List<Category>? categories,
     List<Income>? incomes,
+    List<Plan>? plans,
+    List<Aside>? asides,
   }) => Ledger(
     friends: friends ?? this.friends,
     bills: bills ?? this.bills,
@@ -691,6 +892,8 @@ class Ledger {
     payments: payments ?? this.payments,
     categories: categories ?? this.categories,
     incomes: incomes ?? this.incomes,
+    plans: plans ?? this.plans,
+    asides: asides ?? this.asides,
   );
 
   /// [p] in [billId], no longer paying toward the expenses in [drop].
@@ -721,9 +924,10 @@ class Ledger {
   }
 
   /// Version 3 added categories, version 4 lets a payment pay toward
-  /// several expenses, and version 5 adds money in and categories left out
-  /// of spending.
-  static const version = 6;
+  /// several expenses, version 5 adds money in and categories left out of
+  /// spending, version 6 splits by item, and version 7 adds plans, money set
+  /// aside, and expenses you said aren't part of a trip.
+  static const version = 7;
 
   Map<String, Object?> toJson() => {
     'version': version,
@@ -733,6 +937,8 @@ class Ledger {
     'expenses': [for (final e in expenses) e.toJson()],
     'payments': [for (final p in payments) p.toJson()],
     'incomes': [for (final i in incomes) i.toJson()],
+    'plans': [for (final p in plans) p.toJson()],
+    'asides': [for (final a in asides) a.toJson()],
   };
 
   factory Ledger.fromJson(Map<String, Object?> json) => Ledger(
@@ -753,6 +959,14 @@ class Ledger {
     incomes: [
       for (final i in json['incomes'] as List? ?? const [])
         Income.fromJson(_map(i)),
+    ],
+    plans: [
+      for (final p in json['plans'] as List? ?? const [])
+        Plan.fromJson(_map(p)),
+    ],
+    asides: [
+      for (final a in json['asides'] as List? ?? const [])
+        Aside.fromJson(_map(a)),
     ],
   );
 

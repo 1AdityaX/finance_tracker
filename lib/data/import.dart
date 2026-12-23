@@ -24,6 +24,7 @@ class ImportPreview {
     required this.newBills,
     required this.skipped,
     this.updated = const [],
+    this.plans = 0,
     this.from,
     this.to,
   });
@@ -35,6 +36,10 @@ class ImportPreview {
   final int expenses;
   final int payments;
   final int incomes;
+
+  /// How many months it plans, and days it sets money aside for, that you
+  /// had nothing for.
+  final int plans;
 
   /// Names the file brings that weren't in the ledger yet.
   final List<String> newFriends;
@@ -52,7 +57,8 @@ class ImportPreview {
   final DateTime? from;
   final DateTime? to;
 
-  bool get isEmpty => expenses + payments + incomes + updated.length == 0;
+  bool get isEmpty =>
+      expenses + payments + incomes + updated.length + plans == 0;
 }
 
 /// Adds the records in [source], a ledger saved as JSON, to [current].
@@ -60,7 +66,8 @@ class ImportPreview {
 /// Friends, categories and bills are matched to the ones you have by name,
 /// ignoring case, so an import never makes a second "Aayush". Expenses,
 /// payments and money in already in [current], by id, are skipped, so the
-/// same file can be imported twice.
+/// same file can be imported twice. So are plans for a month, and money set
+/// aside for a day, that you already have.
 ///
 /// Nothing in [current] is changed or removed, except records whose id the
 /// file lists under `update`: those replace the record with the same id in
@@ -191,6 +198,7 @@ ImportPreview previewImport(Ledger current, String source) {
               people: [for (final id in item.people) friendIds[id]!],
             ),
         ],
+        loose: e.loose,
       ),
       e.id,
       e.date,
@@ -237,6 +245,24 @@ ImportPreview previewImport(Ledger current, String source) {
     );
   }
 
+  final months = {for (final p in current.plans) p.id};
+  Map<String, int> renamed(Map<String, int> amounts) => {
+    for (final MapEntry(:key, :value) in amounts.entries)
+      categoryIds[key] ?? '': value,
+  };
+  final plans = [
+    ...current.plans,
+    for (final p in incoming.plans)
+      if (!months.contains(p.id))
+        Plan(id: p.id, limits: renamed(p.limits), moves: renamed(p.moves)),
+  ];
+  final days = {for (final a in current.asides) a.id};
+  final asides = [
+    ...current.asides,
+    for (final a in incoming.asides)
+      if (!days.contains(a.id)) a,
+  ];
+
   final ledger = Ledger(
     friends: friends,
     bills: bills,
@@ -244,6 +270,8 @@ ImportPreview previewImport(Ledger current, String source) {
     payments: payments,
     categories: categories,
     incomes: incomes,
+    plans: plans,
+    asides: asides,
   );
   dates.sort();
   return ImportPreview(
@@ -256,6 +284,11 @@ ImportPreview previewImport(Ledger current, String source) {
     newBills: newBills,
     skipped: skipped,
     updated: updated,
+    plans:
+        plans.length -
+        current.plans.length +
+        asides.length -
+        current.asides.length,
     from: dates.firstOrNull,
     to: dates.lastOrNull,
   );
@@ -337,6 +370,27 @@ void _check(Ledger ledger) {
   for (final i in ledger.incomes) {
     if (i.amount <= 0) {
       throw ImportError('Money in from ${i.from} has no amount.');
+    }
+  }
+
+  for (final p in ledger.plans) {
+    if (!RegExp(r'^\d{4}-(0[1-9]|1[0-2])$').hasMatch(p.id)) {
+      throw const ImportError('A plan isn’t for a month.');
+    }
+    if ({
+      ...p.limits.keys,
+      ...p.moves.keys,
+    }.any((id) => id.isNotEmpty && !categories.contains(id))) {
+      throw ImportError('The plan for ${p.id} has an unknown category.');
+    }
+    if (p.limits.values.any((limit) => limit < 0) ||
+        p.moves.values.fold(0, (sum, part) => sum + part) != 0) {
+      throw ImportError('The plan for ${p.id} doesn’t add up.');
+    }
+  }
+  for (final a in ledger.asides) {
+    if (a.amount <= 0) {
+      throw ImportError('Money set aside for ${_day(a.date)} has no amount.');
     }
   }
 }

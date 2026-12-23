@@ -423,6 +423,7 @@ class ExpenseFlow extends CommandFlow with _Creates {
       items: shared && split.mode == SplitMode.items
           ? split.savedItems
           : const [],
+      loose: existing?.loose ?? false,
     );
   }
 

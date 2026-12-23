@@ -142,6 +142,11 @@ class _ImportScreenState extends State<ImportScreen> {
         _names(Icons.sell_outlined, 'New categories', preview.newCategories),
       if (preview.newBills.isNotEmpty)
         _names(Icons.folder_open_outlined, 'New groups', preview.newBills),
+      if (preview.plans > 0)
+        const ListTile(
+          leading: IconBadge(Icons.calendar_month_outlined),
+          title: Text('Your plan and money set aside'),
+        ),
       if (preview.skipped > 0)
         ListTile(
           leading: const IconBadge(Icons.done_all),
