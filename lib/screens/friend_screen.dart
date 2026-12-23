@@ -110,7 +110,9 @@ class FriendScreen extends StatelessWidget {
                   ),
                 ),
                 if (balance != 0) ..._settle(context, ledger, friend, open),
-                if (open.length > 1) ...[
+                // A single plain expense is already said by the balance.
+                if (open.length > 1 ||
+                    open.any((o) => o.expense?.items.isNotEmpty ?? false)) ...[
                   const SectionHeader('Still open, oldest first'),
                   for (final item in open) _openRow(context, friend, item),
                 ],

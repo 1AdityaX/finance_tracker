@@ -193,6 +193,8 @@ void main() {
     expect(at('Kabir paid 300 auto').strangers, ['Kabir']);
     expect(at('300 auto paid by kabir').strangers, ['Kabir']);
     expect(at('300 lunch with friends').strangers, isEmpty);
+    expect(at('300 lunch with my roommates').strangers, isEmpty);
+    expect(at('300 lunch with team').strangers, isEmpty);
     expect(at('i paid 300 for lunch').strangers, isEmpty);
     expect(at('i paid 300 for lunch').name, 'Lunch');
     // Things and fees aren't people.

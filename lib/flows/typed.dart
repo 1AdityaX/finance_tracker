@@ -256,7 +256,9 @@ const _earnings = {'salary', 'stipend', 'scholarship', 'pocket money'};
 const _nobody = {
   'i', 'we', 'me', 'my', 'just', 'already', 'have', 'has', 'and', '&', //
   'friends', 'friend', 'family', 'everyone', 'the', 'a', 'an', 'extra',
-  'some', 'of', 'half', 'bill', 'who',
+  'some', 'of', 'half', 'bill', 'who', 'team', 'gang', 'group', 'guys',
+  'colleagues', 'roommates', 'flatmates', 'classmates', 'office', 'others',
+  'people', 'them', 'him', 'her', 'us', 'someone',
 };
 
 class _Line {
