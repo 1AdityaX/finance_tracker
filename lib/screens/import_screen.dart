@@ -147,6 +147,18 @@ class _ImportScreenState extends State<ImportScreen> {
           leading: IconBadge(Icons.calendar_month_outlined),
           title: Text('Your plan and money set aside'),
         ),
+      if (preview.learned > 0)
+        ListTile(
+          leading: const IconBadge(Icons.account_balance_outlined),
+          title: Text(
+            _plural(
+              preview.learned,
+              'thing learned from bank statements',
+              'things learned from bank statements',
+            ),
+          ),
+          subtitle: const Text('Who payees are, and lines left out'),
+        ),
       if (preview.skipped > 0)
         ListTile(
           leading: const IconBadge(Icons.done_all),

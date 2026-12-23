@@ -25,6 +25,7 @@ class ImportPreview {
     required this.skipped,
     this.updated = const [],
     this.plans = 0,
+    this.learned = 0,
     this.from,
     this.to,
   });
@@ -40,6 +41,10 @@ class ImportPreview {
   /// How many months it plans, and days it sets money aside for, that you
   /// had nothing for.
   final int plans;
+
+  /// How many bank payees it knows, and bank lines it leaves out, that you
+  /// hadn't. They change what a statement shows you, so they are said too.
+  final int learned;
 
   /// Names the file brings that weren't in the ledger yet.
   final List<String> newFriends;
@@ -58,7 +63,7 @@ class ImportPreview {
   final DateTime? to;
 
   bool get isEmpty =>
-      expenses + payments + incomes + updated.length + plans == 0;
+      expenses + payments + incomes + updated.length + plans + learned == 0;
 }
 
 /// Adds the records in [source], a ledger saved as JSON, to [current].
@@ -263,6 +268,24 @@ ImportPreview previewImport(Ledger current, String source) {
       if (!days.contains(a.id)) a,
   ];
 
+  final passed = [
+    ...current.passed,
+    for (final p in incoming.passed)
+      if (!current.passed.any((c) => c.id == p.id)) p,
+  ];
+  final knownPayees = [
+    ...current.known,
+    for (final k in incoming.known)
+      if (!current.known.any((c) => c.id == k.id))
+        Known(
+          id: k.id,
+          as: k.as,
+          name: k.name,
+          categoryId: categoryIds[k.categoryId],
+          friendId: friendIds[k.friendId],
+        ),
+  ];
+
   final ledger = Ledger(
     friends: friends,
     bills: bills,
@@ -272,23 +295,8 @@ ImportPreview previewImport(Ledger current, String source) {
     incomes: incomes,
     plans: plans,
     asides: asides,
-    passed: [
-      ...current.passed,
-      for (final p in incoming.passed)
-        if (!current.passed.any((c) => c.id == p.id)) p,
-    ],
-    known: [
-      ...current.known,
-      for (final k in incoming.known)
-        if (!current.known.any((c) => c.id == k.id))
-          Known(
-            id: k.id,
-            as: k.as,
-            name: k.name,
-            categoryId: categoryIds[k.categoryId],
-            friendId: friendIds[k.friendId],
-          ),
-    ],
+    passed: passed,
+    known: knownPayees,
   );
   dates.sort();
   return ImportPreview(
@@ -306,6 +314,11 @@ ImportPreview previewImport(Ledger current, String source) {
         current.plans.length +
         asides.length -
         current.asides.length,
+    learned:
+        passed.length -
+        current.passed.length +
+        knownPayees.length -
+        current.known.length,
     from: dates.firstOrNull,
     to: dates.lastOrNull,
   );
@@ -403,6 +416,24 @@ void _check(Ledger ledger) {
     if (p.limits.values.any((limit) => limit < 0) ||
         p.moves.values.fold(0, (sum, part) => sum + part) != 0) {
       throw ImportError('The plan for ${p.id} doesn’t add up.');
+    }
+  }
+  final records = {
+    ...expenses,
+    for (final p in ledger.payments) p.id,
+    for (final i in ledger.incomes) i.id,
+  };
+  bool named(String id) => id.trim().isNotEmpty && id.length <= 300;
+  for (final p in ledger.passed) {
+    if (!named(p.id) || p.recordId != null && !records.contains(p.recordId)) {
+      throw const ImportError('A bank line it leaves out isn’t one.');
+    }
+  }
+  for (final k in ledger.known) {
+    if (!named(k.id) ||
+        k.categoryId != null && !categories.contains(k.categoryId) ||
+        k.friendId != null && !friends.contains(k.friendId)) {
+      throw const ImportError('A payee it remembers doesn’t make sense.');
     }
   }
   for (final a in ledger.asides) {

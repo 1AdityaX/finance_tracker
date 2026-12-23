@@ -100,6 +100,30 @@ void main() {
         }
       }
     });
+
+    test('refuses chains and sizes made to waste time', () {
+      Uint8List forged(int at, int value) {
+        final bytes = Uint8List.fromList(fixture('statement.xls'));
+        ByteData.sublistView(bytes).setUint32(at, value, Endian.little);
+        return bytes;
+      }
+
+      // Sector size, how many extra tables, and where they start.
+      for (final (at, value) in [
+        (30, 0xFFFF),
+        (72, 0xFFFFFFF0),
+        (68, 0),
+        (48, 0xFFFFF0),
+      ]) {
+        final watch = Stopwatch()..start();
+        try {
+          readXls(forged(at, value));
+        } on SheetError {
+          // Expected.
+        }
+        expect(watch.elapsedMilliseconds, lessThan(1000));
+      }
+    });
   });
 
   group('a CSV statement', () {

@@ -142,6 +142,38 @@ void main() {
       expect(again.ledger.limitsFor(december)!['travel'], 1);
     });
 
+    test('says what it learned from statements, and checks it', () {
+      final file = ledgerWith()
+          .put(
+            passed: const Passed(id: 'hdfc-1', why: 'swap'),
+          )
+          .put(
+            known: const Known(
+              id: 'shop',
+              as: KnownAs.expense,
+              categoryId: 'travel',
+            ),
+          );
+      final preview = previewImport(ledgerWith(), jsonEncode(file.toJson()));
+      expect(preview.learned, 2);
+      expect(preview.isEmpty, isFalse);
+      expect(reread(preview.ledger).known.single.categoryId, 'travel');
+      for (final bad in [
+        ledgerWith().put(passed: const Passed(id: '')),
+        ledgerWith().put(
+          passed: const Passed(id: 'a', recordId: 'gone'),
+        ),
+        ledgerWith().put(
+          known: const Known(id: 'a', as: KnownAs.friend, friendId: 'gone'),
+        ),
+      ]) {
+        expect(
+          () => previewImport(ledgerWith(), jsonEncode(bad.toJson())),
+          throwsA(isA<ImportError>()),
+        );
+      }
+    });
+
     test('refuses a plan that doesn’t add up', () {
       final json = planned().toJson();
       json['plans'] = [

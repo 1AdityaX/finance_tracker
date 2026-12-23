@@ -46,8 +46,13 @@ Uint8List _workbookStream(Uint8List bytes) {
   int u16(int at) => data.getUint16(at, Endian.little);
   int u32(int at) => data.getUint32(at, Endian.little);
 
+  // The only sizes the format has. Anything else is made up.
+  if (!const {9, 12}.contains(u16(30)) || u16(32) != 6) {
+    throw const SheetError('This spreadsheet is damaged.');
+  }
   final sectorSize = 1 << u16(30);
   final miniSize = 1 << u16(32);
+  final sectors = bytes.length ~/ sectorSize;
   final miniCutoff = u32(56);
   int offset(int sector) => (sector + 1) * sectorSize;
   final entries = sectorSize ~/ 4;
@@ -56,13 +61,18 @@ Uint8List _workbookStream(Uint8List bytes) {
   // header, the rest in a chain of their own.
   final tables = <int>[
     for (var i = 0; i < 109; i++)
-      if (u32(76 + i * 4) < _endOfChain - 1) u32(76 + i * 4),
+      if (u32(76 + i * 4) < sectors) u32(76 + i * 4),
   ];
   var more = u32(68);
-  for (var n = u32(72); n > 0 && more < _endOfChain - 1; n--) {
+  // Never more passes than the file has sectors, whatever it claims.
+  for (
+    var n = math.min(u32(72), sectors);
+    n > 0 && more < _endOfChain - 1;
+    n--
+  ) {
     for (var i = 0; i < entries - 1; i++) {
       final sector = u32(offset(more) + i * 4);
-      if (sector < _endOfChain - 1) tables.add(sector);
+      if (sector < sectors) tables.add(sector);
     }
     more = u32(offset(more) + (entries - 1) * 4);
   }
@@ -105,6 +115,9 @@ Uint8List _workbookStream(Uint8List bytes) {
     final size = entry.getUint32(at + 120, Endian.little);
     if (directory[at + 66] == 5) rootStream = read(start);
     if (name != 'Workbook' && name != 'Book') continue;
+    if (size > bytes.length) {
+      throw const SheetError('This spreadsheet is damaged.');
+    }
     if (size >= miniCutoff) {
       return Uint8List.sublistView(read(start), 0, size);
     }
@@ -112,6 +125,7 @@ Uint8List _workbookStream(Uint8List bytes) {
     final miniTable = read(u32(60));
     final mini = ByteData.sublistView(miniTable);
     final out = BytesBuilder(copy: false);
+    // Each step adds a slice, so [size] also ends a chain that goes round.
     for (
       var s = start;
       s < _endOfChain - 1 && out.length < size;
@@ -144,8 +158,14 @@ class _Workbook {
       final size = _u16(at + 2);
       final body = at + 4;
       at = body + size;
-      void put(int row, int column, Object value) =>
-          (rows[row] ??= {})[column] = value;
+      void put(int row, int column, Object value) {
+        // The format stops at 256 columns.
+        if (column > 255) {
+          throw const SheetError('This spreadsheet is damaged.');
+        }
+        (rows[row] ??= {})[column] = value;
+      }
+
       switch (type) {
         case 0x0809: // Start of the workbook or of a sheet.
           if (_u16(body) != 0x0600) {
@@ -232,13 +252,16 @@ class _Workbook {
     return raw & 1 != 0 ? value / 100 : value;
   }
 
+  /// Every row, each only as long as what is in it.
   static Sheet _dense(Map<int, Map<int, Object>> rows) {
     if (rows.isEmpty) return [];
     final height = rows.keys.reduce(math.max) + 1;
-    final width = rows.values.expand((r) => r.keys).fold(0, math.max) + 1;
     return [
       for (var r = 0; r < height; r++)
-        [for (var c = 0; c < width; c++) rows[r]?[c]],
+        if (rows[r] case final cells?)
+          [for (var c = 0; c <= cells.keys.reduce(math.max); c++) cells[c]]
+        else
+          const [],
     ];
   }
 }
