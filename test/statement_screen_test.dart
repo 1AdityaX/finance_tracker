@@ -147,8 +147,15 @@ void main() {
 
   group('the model file', () {
     late Directory folder;
-    setUp(() => folder = Directory.systemTemp.createTempSync('assistant'));
-    tearDown(() => folder.deleteSync(recursive: true));
+    late Directory shared;
+    setUp(() {
+      folder = Directory.systemTemp.createTempSync('assistant');
+      shared = Directory.systemTemp.createTempSync('shared');
+    });
+    tearDown(() {
+      folder.deleteSync(recursive: true);
+      shared.deleteSync(recursive: true);
+    });
 
     Future<Assistant> look(
       WidgetTester tester, {
@@ -158,7 +165,7 @@ void main() {
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
         const MethodChannel('between/files'),
         (call) async => {
-          'folders': [folder.path],
+          'folders': [folder.path, shared.path],
           'sdk': sdk,
           'arm64': true,
         },
@@ -181,6 +188,21 @@ void main() {
       final wrong = await look(tester, sha: good);
       expect(wrong.state, AssistantState.missing);
       expect(wrong.problem, contains('isn’t the assistant’s file'));
+    });
+
+    testWidgets('is brought in from where others could change it', (
+      tester,
+    ) async {
+      final left = File('${shared.path}/$assistantFile')
+        ..writeAsStringSync('not ours');
+      expect((await look(tester, sha: good)).state, AssistantState.missing);
+      expect(folder.listSync(), isEmpty);
+      left.writeAsStringSync('model');
+      expect((await look(tester, sha: good)).state, AssistantState.ready);
+      // From then on only the copy inside counts.
+      left.writeAsStringSync('swapped');
+      expect((await look(tester, sha: good)).state, AssistantState.ready);
+      expect(File('${folder.path}/$assistantFile').readAsStringSync(), 'model');
     });
 
     testWidgets('isn’t offered on phones that can’t run it', (tester) async {

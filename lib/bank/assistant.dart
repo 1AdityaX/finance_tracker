@@ -71,9 +71,23 @@ class Assistant extends ChangeNotifier implements Reader {
       if (device['arm64'] != true || (device['sdk']! as int) < 28) {
         return _set(AssistantState.unsupported);
       }
-      for (final folder in (device['folders']! as List).cast<String>()) {
-        final file = File('$folder/$assistantFile');
-        if (file.existsSync() && await _trust(file.path)) return;
+      final [own, ...others] = (device['folders']! as List).cast<String>();
+      final file = File('$own/$assistantFile');
+      if (file.existsSync() && await _trust(file.path)) return;
+      // One put on the phone by a computer. Other apps may be able to change
+      // it there, so it is brought in first, and only that copy is checked
+      // and used.
+      for (final folder in others) {
+        final found = File('$folder/$assistantFile');
+        if (!found.existsSync()) continue;
+        _set(AssistantState.preparing);
+        final part = await found.copy('${file.path}.part');
+        if (await _isOurs(part.path)) {
+          part.renameSync(file.path);
+          if (await _trust(file.path)) return;
+        } else {
+          part.deleteSync();
+        }
       }
       _set(AssistantState.missing, _problem);
     } on MissingPluginException {
@@ -103,28 +117,29 @@ class Assistant extends ChangeNotifier implements Reader {
     }
   }
 
-  /// Whether the file at [path] is the model, noting it when it is. A mark
-  /// beside it saves checking hundreds of megabytes every time.
+  /// Whether the file at [path], in the app's own folder, is the model,
+  /// noting it when it is. A mark beside it saves checking hundreds of
+  /// megabytes every time.
   Future<bool> _trust(String path) async {
     final file = File(path);
     final mark = File('$path.ok');
     final stamp =
         '$sha ${file.lengthSync()} '
         '${file.lastModifiedSync().millisecondsSinceEpoch}';
-    // Only the app can write in its own folder, so only there is it believed.
-    final own = !path.contains('/Android/data/');
-    if (!(own && mark.existsSync() && mark.readAsStringSync() == stamp)) {
+    if (!mark.existsSync() || mark.readAsStringSync() != stamp) {
       _set(AssistantState.preparing);
-      final found = await compute(_hash, path);
-      if (sha.isEmpty || found != sha) {
-        _problem = 'That isn’t the assistant’s file for this version.';
-        return false;
-      }
-      if (own) mark.writeAsStringSync(stamp);
+      if (!await _isOurs(path)) return false;
+      mark.writeAsStringSync(stamp);
     }
     _path = path;
     _set(AssistantState.ready);
     return true;
+  }
+
+  Future<bool> _isOurs(String path) async {
+    if (sha.isNotEmpty && await compute(_hash, path) == sha) return true;
+    _problem = 'That isn’t the assistant’s file for this version.';
+    return false;
   }
 
   static Future<String> _hash(String path) async =>
