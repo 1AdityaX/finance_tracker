@@ -74,6 +74,7 @@ class Assistant extends ChangeNotifier implements Reader {
       }
       final [own, ...others] = (device['folders']! as List).cast<String>();
       final file = File('$own/$assistantFile');
+      _tidy(own);
       if (file.existsSync() && await _trust(file.path)) return;
       // One put on the phone by a computer. Other apps may be able to change
       // it there, so it is brought in first, and only that copy is checked
@@ -97,6 +98,19 @@ class Assistant extends ChangeNotifier implements Reader {
     }
   }
 
+  /// Clears copies left half done when the app was closed.
+  static void _tidy(String folder) {
+    final before = DateTime.now().subtract(const Duration(hours: 1));
+    for (final file in Directory(folder).listSync().whereType<File>()) {
+      final name = file.uri.pathSegments.last;
+      if (name.startsWith(assistantFile) &&
+          (name.endsWith('.part') || name.endsWith('.picked')) &&
+          file.lastModifiedSync().isBefore(before)) {
+        file.deleteSync();
+      }
+    }
+  }
+
   /// The copying under way, shared so that leaving the screen and coming back
   /// meanwhile doesn't have two writing the same file.
   static Future<bool>? _copying;
@@ -109,21 +123,24 @@ class Assistant extends ChangeNotifier implements Reader {
     return ours;
   }
 
-  /// Asks for the model file and keeps a copy.
+  /// Asks for the model file and keeps a copy. The copy has a name of its own
+  /// until it is checked, so the file the engine loads is never one that
+  /// wasn't.
   Future<void> choose() async {
     _set(AssistantState.preparing);
     try {
-      final path = await _channel.invokeMethod<String>('keepFile', {
-        'name': assistantFile,
+      final now = DateTime.now().microsecondsSinceEpoch;
+      final picked = await _channel.invokeMethod<String>('keepFile', {
+        'name': '$assistantFile.$now.picked',
       });
-      if (path == null) return _set(AssistantState.missing);
-      // A new file is checked again, whatever the one before was.
-      final mark = File('$path.ok');
-      if (mark.existsSync()) mark.deleteSync();
-      if (!await _trust(path)) {
-        File(path).deleteSync();
-        _set(AssistantState.missing, _problem);
+      if (picked == null) return _set(AssistantState.missing);
+      if (await _isOurs(picked)) {
+        final path = '${File(picked).parent.path}/$assistantFile';
+        File(picked).renameSync(path);
+        return _use(path);
       }
+      File(picked).deleteSync();
+      _set(AssistantState.missing, _notOurs);
     } on Object {
       _set(AssistantState.missing, 'Couldn’t copy that file.');
     }

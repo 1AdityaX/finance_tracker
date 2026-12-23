@@ -9,20 +9,26 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Directory own, shared;
   final model = List.generate(5000, (i) => i % 251);
+  var picked = <int>[];
   final sha = '${sha256.convert(model)}';
 
   setUp(() {
     own = Directory.systemTemp.createTempSync('own');
     shared = Directory.systemTemp.createTempSync('shared');
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(
-          const MethodChannel('between/files'),
-          (_) async => {
+        .setMockMethodCallHandler(const MethodChannel('between/files'), (
+          call,
+        ) async {
+          if (call.method == 'keepFile') {
+            final name = (call.arguments as Map)['name'] as String;
+            return (File('${own.path}/$name')..writeAsBytesSync(picked)).path;
+          }
+          return {
             'folders': [own.path, shared.path],
             'sdk': 36,
             'arm64': true,
-          },
-        );
+          };
+        });
   });
   tearDown(() {
     own.deleteSync(recursive: true);
@@ -67,5 +73,30 @@ void main() {
     final assistant = Assistant(sha: '');
     await assistant.look();
     expect(assistant.state, AssistantState.missing);
+  });
+
+  test('a wrong pick never takes the place of the checked model', () async {
+    put(own, model);
+    final assistant = Assistant(sha: sha);
+    await assistant.look();
+    picked = [...model, 0];
+    await assistant.choose();
+    expect(assistant.problem, contains('isn’t the assistant’s file'));
+    expect(File('${own.path}/$assistantFile').readAsBytesSync(), model);
+    picked = model;
+    await assistant.choose();
+    expect(assistant.state, AssistantState.ready);
+    expect(own.listSync(), hasLength(2)); // The model and its mark.
+  });
+
+  test('clears copies left half done long ago', () async {
+    final old = File('${own.path}/$assistantFile.1.picked.part')
+      ..writeAsBytesSync(model)
+      ..setLastModifiedSync(DateTime(2020));
+    final current = File('${own.path}/$assistantFile.2.picked')
+      ..writeAsBytesSync(model);
+    await Assistant(sha: sha).look();
+    expect(old.existsSync(), isFalse);
+    expect(current.existsSync(), isTrue);
   });
 }
