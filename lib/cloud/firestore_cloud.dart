@@ -65,7 +65,7 @@ class FirestoreCloud implements Cloud {
           'updated': FieldValue.serverTimestamp(),
         });
       for (final change in changes.skip(start).take(_batchSize)) {
-        final doc = _user.collection(change.kind).doc(_docId(change.id));
+        final doc = _user.collection(change.kind).doc(docIdFor(change.id));
         switch (change.record) {
           case null:
             batch.delete(doc);
@@ -76,7 +76,4 @@ class FirestoreCloud implements Cloud {
       await batch.commit();
     }
   }
-
-  /// Record ids are app-made, but a document id can never contain "/".
-  static String _docId(String id) => Uri.encodeComponent(id);
 }

@@ -257,6 +257,33 @@ void main() {
       expect(cloud.ids('expenses'), {'e1', 'e2'});
     });
 
+    test('a record whose upload failed isn’t lost by a later one', () async {
+      local.json = json(ledgerWith());
+      await storage.read();
+      await storage.connect(cloud, 'me');
+      await settle();
+      cloud.failWith = StateError('no');
+      await storage.write(json(ledgerWith(expenses: [dinner])));
+      await settle();
+      cloud.failWith = null;
+      await storage.write(json(ledgerWith(expenses: [dinner, cab])));
+      await settle();
+      expect(cloud.ids('expenses'), {'e1', 'e2'});
+      // And the next sync deletes neither.
+      await storage.connect(cloud, 'me');
+      await settle();
+      expect(saved(local).expenses, hasLength(2));
+    });
+
+    test('document ids are always ones Firestore takes', () {
+      expect(docIdFor('hdfc-1'), 'hdfc-1');
+      expect(docIdFor('a/b'), 'a%2Fb');
+      for (final id in ['', '.', '..', '__x__', 'é' * 900]) {
+        expect(docIdFor(id), startsWith('sha256-'), reason: id);
+      }
+      expect(docIdFor('.'), isNot(docIdFor('..')));
+    });
+
     test('an emptied cloud never deletes the phone’s records', () async {
       local.json = json(ledgerWith(expenses: [dinner]));
       await storage.read();

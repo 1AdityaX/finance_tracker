@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
+
 import 'ledger.dart';
 import 'store.dart';
 
@@ -20,6 +22,18 @@ const recordKinds = [
 
 /// One record to save in the cloud, or to delete when [record] is null.
 typedef RecordChange = ({String kind, String id, Map<String, Object?>? record});
+
+/// [id] as a Firestore document id, which can't be empty, a dot or two, or
+/// look like "__this__", nor hold a "/" or more than 1,500 bytes. Ids can
+/// come from a bank's text, so one that breaks those is hashed instead.
+String docIdFor(String id) {
+  final plain = Uri.encodeComponent(id);
+  final fits =
+      plain.isNotEmpty &&
+      plain.length <= 700 &&
+      !RegExp(r'^\.{1,2}$|^__.*__$').hasMatch(plain);
+  return fits ? plain : 'sha256-${sha256.convert(utf8.encode(id))}';
+}
 
 /// A copy of the ledger kept somewhere else, one document per record.
 abstract interface class Cloud {
@@ -133,6 +147,11 @@ class SyncedStorage implements Storage {
   Cloud? _cloud;
   String? _account;
 
+  /// Uploads the cloud hasn't said yes to, oldest first, each with what was
+  /// saved before it. One that failed stays, and the next upload starts
+  /// from there, so its changes are sent again.
+  final _unsent = <_Upload>[];
+
   /// What is saved on the phone, and what the store last read or wrote.
   /// They differ when a sync changed the ledger under the store.
   String? _saved;
@@ -195,6 +214,8 @@ class SyncedStorage implements Storage {
       _saved = merged;
       _cloud = cloud;
       _account = account;
+      // What follows compares everything with the cloud, so it covers these.
+      _unsent.clear();
       _push(remote == null ? null : jsonEncode(remote), merged);
       return merged != _known;
     });
@@ -205,6 +226,7 @@ class SyncedStorage implements Storage {
   void disconnect() {
     _cloud = null;
     _account = null;
+    _unsent.clear();
   }
 
   Future<Map<String, Object?>?> _baseFor(String account) async {
@@ -215,27 +237,49 @@ class SyncedStorage implements Storage {
     return normalLedger(jsonEncode(json['ledger']));
   }
 
-  /// Sends what changed from [before] to [after]. Once the cloud has it,
-  /// and nothing newer was saved meanwhile, it becomes the new base.
+  /// Sends what changed from [before] to [after], and anything an earlier
+  /// upload failed to.
   void _push(String? before, String after) {
     final cloud = _cloud;
-    final account = _account;
     if (cloud == null) return;
+    final failed = _unsent.where((u) => u.failed).toList();
+    final upload = _Upload(failed.isEmpty ? before : failed.first.before);
+    _unsent
+      ..removeWhere((u) => u.failed)
+      ..add(upload);
+    final from = upload.before;
     final changes = changesBetween(
-      before == null ? null : normalLedger(before),
+      from == null ? null : normalLedger(from),
       normalLedger(after),
     );
-    Future<void> agreed() async {
-      if (_saved == after && _account == account) {
-        await base.write(
-          jsonEncode({'account': account, 'ledger': jsonDecode(after)}),
-        );
-      }
-    }
-
-    final sent = changes.isEmpty && before != null
-        ? agreed()
-        : cloud.apply(Ledger.version, changes).then((_) => agreed());
-    unawaited(sent.catchError((Object error) => onError?.call(error)));
+    final sent = changes.isEmpty && from != null
+        ? Future<void>.value()
+        : cloud.apply(Ledger.version, changes);
+    unawaited(
+      sent.then((_) => _agree(upload)).catchError((Object error) {
+        upload.failed = true;
+        onError?.call(error);
+      }),
+    );
   }
+
+  /// Notes what the cloud now has as the new base, but only once it has
+  /// everything. A base holding a record the cloud never got would read, on
+  /// the next sync, as that record having been deleted there.
+  Future<void> _agree(_Upload upload) async {
+    if (!_unsent.remove(upload) || _unsent.isNotEmpty) return;
+    final (account, saved) = (_account, _saved);
+    if (account == null || saved == null) return;
+    await base.write(
+      jsonEncode({'account': account, 'ledger': jsonDecode(saved)}),
+    );
+  }
+}
+
+class _Upload {
+  _Upload(this.before);
+
+  /// What was saved before it, or null when the cloud had nothing.
+  final String? before;
+  bool failed = false;
 }
