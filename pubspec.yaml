@@ -13,6 +13,7 @@ dependencies:
   flutter:
     sdk: flutter
   google_sign_in: ^7.2.0
+  llamadart: 0.36.0
   sqflite: ^2.4.4
 dev_dependencies:
   flutter_test:
@@ -21,9 +22,23 @@ dev_dependencies:
   sqflite_common_ffi: ^2.3.6
 flutter:
   uses-material-design: true
+  assets:
+    - assets/assistant/told.gbnf
   fonts:
     - family: Figtree
       fonts:
         - asset: assets/fonts/Figtree.ttf
   licenses:
     - assets/fonts/Figtree-OFL.txt
+
+# The assistant runs on the phone's processor only. Graphics drivers on
+# phones like the Galaxy M34 crash running models.
+hooks:
+  user_defines:
+    llamadart:
+      llamadart_native_runtimes: [llama_cpp]
+      llamadart_native_backends:
+        platforms:
+          android-arm64:
+            backends: [cpu]
+            cpu_variants: [android_armv8.0_1, android_armv8.2_2]

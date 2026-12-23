@@ -1,0 +1,213 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:llamadart/llamadart.dart';
+
+import 'sorting.dart';
+
+/// What the model was taught to be told first. Changing a word of it means
+/// training again: see `tool/assistant`.
+const assistantTask =
+    'Turn what was said about numbered bank lines into instructions.';
+
+/// The only model file the app will load: ours, whole and unchanged. A model
+/// file is read by native code, so one from anywhere else isn't trusted.
+const assistantFile = 'between-assistant-1.gguf';
+const assistantSha256 = '';
+
+enum AssistantState {
+  /// Still looking.
+  checking,
+
+  /// This phone can't run it.
+  unsupported,
+
+  /// The model isn't on the phone.
+  missing,
+
+  /// Being copied or checked.
+  preparing,
+  ready,
+}
+
+/// The language model that turns what is said about bank lines into
+/// instructions. It runs on the phone: nothing said is sent anywhere, and it
+/// is never shown the statement itself.
+class Assistant extends ChangeNotifier implements Reader {
+  Assistant({this.sha = assistantSha256});
+
+  static const _channel = MethodChannel('between/files');
+  final String sha;
+
+  AssistantState get state => _state;
+  AssistantState _state = AssistantState.checking;
+
+  /// Why the last file couldn't be used.
+  String? get problem => _problem;
+  String? _problem;
+
+  String? _path;
+  LlamaEngine? _engine;
+  Future<LlamaEngine>? _loading;
+  Timer? _idle;
+  bool _gone = false;
+
+  void _set(AssistantState state, [String? problem]) {
+    _state = state;
+    _problem = problem;
+    if (!_gone) notifyListeners();
+  }
+
+  /// Looks for the model on this phone.
+  Future<void> look() async {
+    try {
+      final device = (await _channel.invokeMapMethod<String, Object?>(
+        'device',
+      ))!;
+      // What the model runs on is built for these.
+      if (device['arm64'] != true || (device['sdk']! as int) < 28) {
+        return _set(AssistantState.unsupported);
+      }
+      for (final folder in (device['folders']! as List).cast<String>()) {
+        final file = File('$folder/$assistantFile');
+        if (file.existsSync() && await _trust(file.path)) return;
+      }
+      _set(AssistantState.missing, _problem);
+    } on MissingPluginException {
+      _set(AssistantState.unsupported);
+    } on Object {
+      _set(AssistantState.missing);
+    }
+  }
+
+  /// Asks for the model file and keeps a copy.
+  Future<void> choose() async {
+    _set(AssistantState.preparing);
+    try {
+      final path = await _channel.invokeMethod<String>('keepFile', {
+        'name': assistantFile,
+      });
+      if (path == null) return _set(AssistantState.missing);
+      // A new file is checked again, whatever the one before was.
+      final mark = File('$path.ok');
+      if (mark.existsSync()) mark.deleteSync();
+      if (!await _trust(path)) {
+        File(path).deleteSync();
+        _set(AssistantState.missing, _problem);
+      }
+    } on Object {
+      _set(AssistantState.missing, 'Couldn’t copy that file.');
+    }
+  }
+
+  /// Whether the file at [path] is the model, noting it when it is. A mark
+  /// beside it saves checking hundreds of megabytes every time.
+  Future<bool> _trust(String path) async {
+    final file = File(path);
+    final mark = File('$path.ok');
+    final stamp =
+        '$sha ${file.lengthSync()} '
+        '${file.lastModifiedSync().millisecondsSinceEpoch}';
+    // Only the app can write in its own folder, so only there is it believed.
+    final own = !path.contains('/Android/data/');
+    if (!(own && mark.existsSync() && mark.readAsStringSync() == stamp)) {
+      _set(AssistantState.preparing);
+      final found = await compute(_hash, path);
+      if (sha.isEmpty || found != sha) {
+        _problem = 'That isn’t the assistant’s file for this version.';
+        return false;
+      }
+      if (own) mark.writeAsStringSync(stamp);
+    }
+    _path = path;
+    _set(AssistantState.ready);
+    return true;
+  }
+
+  static Future<String> _hash(String path) async =>
+      '${await sha256.bind(File(path).openRead()).first}';
+
+  Future<LlamaEngine> _load() => _loading ??= () async {
+    final engine = await LlamaEngine.load(
+      LlamaModel(ModelSource.path(_path!)),
+      params: const ModelParams(
+        device: ComputeDevice.cpu,
+        gpuLayers: 0,
+        contextSize: 1024,
+        // Two fast cores do the writing; more only wait for the slow ones.
+        numberOfThreads: 2,
+        numberOfThreadsBatch: 4,
+      ),
+    );
+    return _engine = engine;
+  }();
+
+  /// Loads the model ahead of the first question.
+  void warmUp() {
+    if (_state == AssistantState.ready) {
+      unawaited(_load().then((_) => _rest(), onError: (_) => _loading = null));
+    }
+  }
+
+  @override
+  Future<String> read(String said) async {
+    _idle?.cancel();
+    final LlamaEngine engine;
+    try {
+      engine = await _load();
+    } on Object {
+      _loading = null;
+      rethrow;
+    }
+    final out = StringBuffer();
+    // Long messages are cut where the model's memory would run out.
+    final text = said.length > 900 ? said.substring(0, 900) : said;
+    try {
+      await for (final chunk in engine.create(
+        [
+          const LlamaChatMessage.fromText(
+            role: LlamaChatRole.system,
+            text: assistantTask,
+          ),
+          LlamaChatMessage.fromText(role: LlamaChatRole.user, text: text),
+        ],
+        params: GenerationParams(
+          maxTokens: 400,
+          temp: 0,
+          penalty: 1,
+          grammar: await rootBundle.loadString('assets/assistant/told.gbnf'),
+        ),
+        enableThinking: false,
+      )) {
+        out.write(chunk.text);
+      }
+    } finally {
+      _rest();
+    }
+    return '$out';
+  }
+
+  /// Gives the memory back after a while without use.
+  void _rest() {
+    _idle?.cancel();
+    _idle = Timer(const Duration(minutes: 3), unload);
+  }
+
+  Future<void> unload() async {
+    _idle?.cancel();
+    final engine = _engine;
+    _engine = null;
+    _loading = null;
+    await engine?.dispose();
+  }
+
+  @override
+  void dispose() {
+    _gone = true;
+    unawaited(unload());
+    super.dispose();
+  }
+}

@@ -7,6 +7,7 @@ import 'categories_screen.dart';
 import 'export_screen.dart';
 import 'groups_screen.dart';
 import 'import_screen.dart';
+import 'statement_screen.dart';
 import 'widgets.dart';
 
 /// Everything needed now and then, out of the way of what's needed daily.
@@ -59,6 +60,12 @@ Future<void> showMore(
                   ),
                 );
               },
+            ),
+            page(
+              Icons.account_balance_outlined,
+              'Sort a bank statement',
+              'Match it to your records and say what the rest was',
+              () => StatementScreen(store: store),
             ),
             page(
               Icons.luggage_outlined,
