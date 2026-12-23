@@ -62,17 +62,8 @@ class Assistant extends ChangeNotifier implements Reader {
     if (!_gone) notifyListeners();
   }
 
-  /// Looking and choosing take turns, so leaving the screen and coming back
-  /// while the model is being copied doesn't have two writing the same file.
-  static Future<void> _last = Future.value();
-  static Future<void> _inTurn(Future<void> Function() work) =>
-      _last = _last.then((_) => work());
-
   /// Looks for the model on this phone.
-  Future<void> look() => _inTurn(_look);
-
-  Future<void> _look() async {
-    if (_state == AssistantState.ready) return;
+  Future<void> look() async {
     try {
       final device = (await _channel.invokeMapMethod<String, Object?>(
         'device',
@@ -91,13 +82,12 @@ class Assistant extends ChangeNotifier implements Reader {
         final found = File('$folder/$assistantFile');
         if (!found.existsSync()) continue;
         _set(AssistantState.preparing);
-        final part = await found.copy('${file.path}.part');
-        if (await _isOurs(part.path)) {
-          part.renameSync(file.path);
-          return _use(file.path);
-        } else {
-          part.deleteSync();
-        }
+        final ours = await (_copying ??= _bringIn(
+          found,
+          file.path,
+        ).whenComplete(() => _copying = null));
+        if (ours) return _use(file.path);
+        _problem = _notOurs;
       }
       _set(AssistantState.missing, _problem);
     } on MissingPluginException {
@@ -107,10 +97,20 @@ class Assistant extends ChangeNotifier implements Reader {
     }
   }
 
-  /// Asks for the model file and keeps a copy.
-  Future<void> choose() => _inTurn(_choose);
+  /// The copying under way, shared so that leaving the screen and coming back
+  /// meanwhile doesn't have two writing the same file.
+  static Future<bool>? _copying;
 
-  Future<void> _choose() async {
+  /// Copies [found] to [path] if it is the model.
+  Future<bool> _bringIn(File found, String path) async {
+    final part = await found.copy('$path.part');
+    final ours = await _isOurs(part.path);
+    ours ? part.renameSync(path) : part.deleteSync();
+    return ours;
+  }
+
+  /// Asks for the model file and keeps a copy.
+  Future<void> choose() async {
     _set(AssistantState.preparing);
     try {
       final path = await _channel.invokeMethod<String>('keepFile', {
@@ -136,7 +136,10 @@ class Assistant extends ChangeNotifier implements Reader {
     final mark = File('$path.ok');
     if (!mark.existsSync() || mark.readAsStringSync() != _stamp(path)) {
       _set(AssistantState.preparing);
-      if (!await _isOurs(path)) return false;
+      if (!await _isOurs(path)) {
+        _problem = _notOurs;
+        return false;
+      }
     }
     _use(path);
     return true;
@@ -154,11 +157,10 @@ class Assistant extends ChangeNotifier implements Reader {
     _set(AssistantState.ready);
   }
 
-  Future<bool> _isOurs(String path) async {
-    if (sha.isNotEmpty && await compute(_hash, path) == sha) return true;
-    _problem = 'That isn’t the assistant’s file for this version.';
-    return false;
-  }
+  static const _notOurs = 'That isn’t the assistant’s file for this version.';
+
+  Future<bool> _isOurs(String path) async =>
+      sha.isNotEmpty && await compute(_hash, path) == sha;
 
   static Future<String> _hash(String path) async =>
       '${await sha256.bind(File(path).openRead()).first}';
