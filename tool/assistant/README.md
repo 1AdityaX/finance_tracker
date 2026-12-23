@@ -28,3 +28,14 @@ Needs a Mac with Apple silicon, [mlx-lm](https://github.com/ml-explore/mlx-lm) a
 5. `python convert_hf_to_gguf.py FUSED --outtype f16 --outfile f16.gguf`, then `llama-quantize f16.gguf assistant.gguf Q4_0`
 6. `python3 score.py llama-server assistant.gguf --exam`
 7. Put its SHA-256 in `lib/bank/assistant.dart`, with a new number in the file's name. The app loads no other file.
+
+## How well it does
+
+Whole messages right, out of 94 in the exam, held to the rules in `grammar.py` and squeezed to Q4_0:
+
+| Model | Right |
+|---|---|
+| LFM2.5-350M, taught 1600 steps | 76% |
+| the same, 600 more steps at 2e-5 with more ways of listing people | 80% |
+
+The second is `between-assistant-1.gguf`, 219 MB. On a Galaxy M34 it answers in 0.3 to 0.8 seconds, after about 1.5 for the first. Most mistakes read as sensible answers, about one line in six of the exam, so everything it says is shown as a card to check before saving.

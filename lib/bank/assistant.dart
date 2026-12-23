@@ -17,7 +17,8 @@ const assistantTask =
 /// The only model file the app will load: ours, whole and unchanged. A model
 /// file is read by native code, so one from anywhere else isn't trusted.
 const assistantFile = 'between-assistant-1.gguf';
-const assistantSha256 = '';
+const assistantSha256 =
+    'e2d3464879a16b1014c00f241d74ecd3c007c03b52c91978238b0ac5218cecc2';
 
 enum AssistantState {
   /// Still looking.
