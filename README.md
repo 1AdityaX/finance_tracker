@@ -8,92 +8,95 @@ Platforms: Android and iOS.
 
 - An **expense** is one payment, like ₹235 of snacks: who paid, who shared it and how it was split.
 - A **category** is the kind of spending, like Food or Fuel. It only sorts your own spending and never changes what anyone owes.
-- A **group** keeps the expenses of one occasion together, like a trip, with its own totals and balances. Most expenses go in General. In the code and saved data a group is a `Bill`.
+- A **group** keeps the expenses of one occasion together, like a trip, with its own totals and balances. Most expenses aren't in one. In the code and saved data a group is a `Bill`, and expenses in no group are in the built-in General bill.
 
-Every action is a slash command. Tap a shortcut above the command bar, or type `/` and pick one. The app asks one question per page.
+The app has three tabs, and a **What did you spend?** line that is always one tap away.
 
-| Command | Questions, in order |
+### Adding
+
+Type one line. The app reads it as you type, shows what it understood, and updates the month above as if it were already saved. Tap any part to change it.
+
+| Type | It becomes |
 | --- | --- |
-| `/expense` | What was it for? · Which category? · Which group? · How much? · How many units? · Who shared it? · Who paid? · How to split it |
-| `/sent` | How much? · To whom? · Which group? · Which expenses? |
-| `/receive` | How much? · From whom? · Which group? · Which expenses? |
-| `/income` | How much? · Who gave it? · What's it for? (optional) |
-| `/group` | What's it called? |
-| `/friend` | What's their name? |
-| `/friends` | Opens every friend, settled or not |
-| `/category` | What's it called? · Count it in your spending? |
-| `/categories` | Opens the list of categories |
-| `/spending` | Opens monthly spending |
-| `/import` | Choose a file, check what it adds, then add it |
-| `/export` | Save your records to a file, as a spreadsheet or a Between file |
-| `/undo` | Reverts the last change |
+| `235 snacks` | Something you bought, just yours |
+| `235 snacks with Rahul and Priya` | You paid, split equally between three |
+| `Rahul paid 300 auto` | Rahul paid, and you share it |
+| `Priya paid me 200`, `got 200 from Priya` | A payment received |
+| `sent 380 to Rahul`, `paid Rahul 380` | A payment sent |
+| `5000 from Mom for fees`, `salary 45000` | Money in, which nobody owes back |
+| `1200 bus in Goa trip` | An expense in that group |
+| `150 lunch yesterday`, `on Monday`, `12 dec` | The same, on that day |
+| `1000-300 shoes`, `3x45 tea`, `5k rent` | Sums |
+| `dinner` | Words without an amount search everything recorded |
 
-- Defaults: no category, group General, quantity 1, payer you, equal split (by quantity when there is more than one unit), and no expenses for a payment (it goes to the overall balance).
-- Questions that don't apply are skipped. Who paid and how to split are asked only once a friend is picked. Splitting by quantity appears only with more than one unit. A flow started from a group's or friend's page fills that answer in and skips it.
-- Answers so far show as chips at the top, e.g. `Pizza · in Goa trip · ₹1,200 · 4 units`. Tapping one goes back to that question, then on to the next question that needs an answer, or to the review.
-- Back, including the system gesture, goes to the previous page and keeps answers. Closing a flow asks for confirmation only if answers would be lost.
-- The review card shows each share, who will owe whom, and your spending for the month. The date defaults to today; tap it to change it.
-- Every save can be undone from the snackbar or with `/undo`.
-- Pickers can add a new friend, group or category by typing a name. It is saved with the record, so cancelling adds nothing.
+- Whatever isn't understood stays in the name, so nothing is lost. What you pick by hand stays picked while you go on typing.
+- Someone new after "with" or before "paid" is included straight away, marked as new, and saved only with the record. **Leave out** keeps the word in the name instead. Everyday things like cake are not taken for people.
+- The category is the one you used last time for that name, or one that fits everyday things like biryani or an auto, whatever you call it. If none of yours fits, a new one is offered; with no categories at all, the first comes with the expense.
+- With nothing typed, the line lists what you often buy at this time of day.
+- **Split equally** opens the other ways to split: by quantity, percentage, amount or item. A payment's **Toward the balance** lets you pick the expenses it pays.
+- Every save can be undone from the message at the bottom, or later with **Undo the last change** in the menu.
 
-To split one expense where people had different things, choose **By item** on the split question. Add each item with what it cost and tick who shared it; each item is split equally between its people, and the items must add up to the total. For example, ₹235 of snacks: an ₹80 omelette for you and Narendhran, ₹35 popcorn for Narendhran, ₹20 tea for Aayush and ₹100 of juice for you and Prathiyush comes to ₹90 for you, ₹75 for Narendhran, ₹20 for Aayush and ₹50 for Prathiyush. The review lists every item and who had it, and a friend's page shows which items they owe for.
+To split one bill where people had different things, choose **By item**. Add each item with what it cost and tick who shared it; each item is split equally between its people, and the items must add up to the total. A friend's page shows which items they owe for.
 
-Home lists only friends you're not settled with. **All friends** at the end of that list, or `/friends`, opens every friend: those not settled first, then those settled up.
+Money fields take sums too: `1000-300` is read as ₹700, shown as "= ₹700" while you type and replaced by 700 when you leave the field. `+`, `−`, `×`, `÷` and brackets work, with × and ÷ before + and −. The arithmetic is exact; only the result is rounded to the paisa.
 
-Money fields take sums, like a spreadsheet cell: type `1000-300` and it's read as ₹700, shown as "= ₹700" while you type and replaced by 700 when you move on. `+`, `−`, `×`, `÷` and brackets work, with × and ÷ before + and −. A row of those keys sits above the keyboard while a money field is focused, since number keypads lack them. The arithmetic is exact; only the result is rounded to the paisa.
+### Month
 
-Tap an expense or payment to open its review card, where you can edit an answer or delete the record.
+The top says what is left for today and for each day after. Below it is a bar for every day: solid for what a day took, open for what a coming day can still take. A day far above the rest is cut off at the top, with a gap in its bar.
 
-A friend's page lists what is still open between you, oldest first: each expense with its date, how much of their share is paid, and what is left. Money paid without picking an expense is listed on its own, so the rows add up to the balance.
+- Slide or tap to a past day to see it. Slide to a coming day to set money aside for it, like a birthday; the other days shrink to make room.
+- **Moments** lists the month by day. Expenses shared with the same people on one day fold into one row, like "Saturday evening with Rahul and Priya", and so do a group's. **Category** and **People** group it those ways.
+- When several busy days with the same people look like a trip, the app offers to keep them together as a group. It doesn't offer for people you share with all the time, and "Not a trip" stops it asking about those.
+- The arrows go to earlier months, which show how they ended against their plan.
 
-## Spending
+Spending is your share of each expense. Money you paid for friends is what they owe you, not spending, and payments between people never count. A category can be left out of your spending, for large costs someone else paid for, like college fees; its expenses are listed apart.
 
-`/spending`, or the "Spent in" row on home, shows one month:
+### Plan
 
-- Total spent, compared with the previous month (the current month is compared with the same days of last month).
-- Spending by category and by group as bars. Uncategorised expenses come last, under "No category".
-- Every expense you have a share in, largest first. Tap a category or group to filter; tap an expense to edit it.
+A plan is the most you'd like to spend in each category in a month. The app suggests one from your last three months, or from this month once there is a week to go by. It carries on to the months after until you change it. Nothing is ever blocked.
 
-Spending is your share of each expense. Money you paid for friends is what they owe you, not spending, and payments between people never count.
+What is left is shared evenly between the days left, today included, after taking out money set aside. Spending more today doesn't fail anything; it lowers the days after a little. When a category goes over and another has enough to spare, one tap moves the difference, for that month only. Categories without a limit count as **Everything else**.
 
-There are no preset categories. Add them with `/category`, or by typing a name on the category question. Categories are listed on home and with `/categories`; each has a page with what it cost this month and in all, its expenses, an Add expense button that fills the category in, and Edit and Delete in its menu. Deleting a category leaves its expenses uncategorised.
+### People
 
-A category can be excluded from spending by answering "No, leave it out" to "Count it in your spending?". Use this for large costs someone else paid for, like college fees. Its expenses are listed under "Not counted in spending" and the month's summary adds "Plus ₹1,00,000 not counted".
+Each friend is a bar either side of a middle line: what you owe to the left, what you're owed to the right. A friend's page settles everything in one tap, words a reminder to copy, and lists what is still open, oldest first, then everything between you. Payments, and what you owe each other, settle the oldest expenses first.
 
-`/income` records money nobody owes back, such as pocket money or a gift. It doesn't change any balance; for a friend paying you back, use `/receive`. The spending page shows it under "Money in".
+### The menu
+
+Undo, groups and trips, categories, backup, import and export.
 
 ## Importing
 
-`/import` adds records from a file, such as a bank statement sorted into expenses. Choose the file and the app shows what it would add: how many expenses, payments and money in, their dates, and any new friends, categories and groups. Nothing is saved until you tap "Add to my records", and Undo takes it back.
+**Import a file** in the menu adds records from a file, such as a bank statement sorted into expenses. Choose the file and the app shows what it would add: how many expenses, payments and money in, their dates, and any new friends, categories and groups. Nothing is saved until you tap "Add to my records", and Undo takes it back.
 
 The file is a ledger in the same JSON format the app saves (see [Data](#data)), at any supported version. Importing:
 
 - only adds, unless the file lists records to update; nothing else you have is changed, and nothing is removed.
 - matches friends, categories and groups to yours by name, ignoring case, so it never makes a second friend with the same name.
-- skips expenses, payments and money in whose id you already have, so importing a file twice adds nothing.
+- skips expenses, payments and money in whose id you already have, so importing a file twice adds nothing. Plans and money set aside come in only for months and days you have none for.
 - refuses a file whose records don't add up, such as exact parts that don't total the amount or a payment toward an expense not in the file, and says which record. Nothing is saved.
 
 To correct records you already have, list their ids under `update` at the top level of the file, e.g. `"update": ["hdfc-0000621007371279"]`. Each listed expense, payment or money in replaces the one with the same id, keeping its place and the payments toward it, and the preview lists it under Updates. A listed record you don't have yet is added; one that is already the same is skipped. Undo takes the whole import back.
 
 ## Exporting
 
-`/export` saves every record to a file you pick with the phone's save dialog (Android only for now). Nothing on the phone changes.
+**Export** in the menu saves every record to a file you pick with the phone's save dialog (Android only for now). Nothing on the phone changes.
 
 - **Spreadsheet (CSV)** has one row per expense, payment and money in, oldest first, for Excel or Google Sheets. Its columns are Date, Type, Description, Category, Group, Amount, Paid by, Your share, Shared with (everyone in an expense and their share) and In your spending. Amounts are plain rupees like `1200.50`, so spreadsheets read them as numbers.
-- **Between file (JSON)** is the whole ledger in the format the app saves (see [Data](#data)), including friends, groups and categories. `/import` reads it back, on this phone or another, so it also works as a backup you keep yourself.
+- **Between file (JSON)** is the whole ledger in the format the app saves (see [Data](#data)), including friends, groups and categories. Importing brings it back, on this phone or another, so it also works as a backup you keep yourself.
 
 Files are named by date, like `between-2026-11-08.csv`.
 
 ## Cloud backup
 
-Android only for now. After tapping **Back up to Google** on home and signing in:
+Android only for now. After tapping **Back up to Google** in the menu and signing in:
 
 - Changes are saved on the phone first, then copied to Firestore in the background. Offline changes are sent when the phone reconnects.
-- After a reinstall or on a new phone, **Restore from Google** on the welcome screen (or **Back up to Google** on home) brings records back.
+- After a reinstall or on a new phone, **Restore from Google** on the welcome screen (or **Back up to Google** in the menu) brings records back.
 - Changes from another phone arrive the next time the app opens. Merging is per record: a record changed on one side takes that side's version. A record changed on both sides keeps this phone's version, and an edit wins over a deletion.
 - Signing out keeps records on the phone and stops backing up.
 
-Records are stored under `users/{uid}`, one document per record; security rules limit each user to their own. Without a Firebase config the app still builds and runs, and the backup row is hidden.
+Records are stored under `users/{uid}`, one document per record; security rules limit each user to their own. Without a Firebase config the app still builds and runs, and the backup row is hidden. A failed backup shows a dot on the menu button.
 
 ## Getting started
 
@@ -111,11 +114,15 @@ For Firebase backup and release signing, see [CONTRIBUTING.md](CONTRIBUTING.md).
 ```
 lib/
   main.dart              App entry: storage, cloud backup when set up, load-error screen
-  theme.dart             Material 3 theme (light and dark), balance and chart colours
+  theme.dart             Colours (light and dark), type, category colours and icons
   data/
     money.dart           Paise formatting, parsing sums, and exact apportioning
-    ledger.dart          Friend, Bill (a group), Category, Expense, Payment, balance queries
+    ledger.dart          Friend, Bill (a group), Category, Expense, Payment, Plan, Aside
     spending.dart        Your spending in a month, by category and by group
+    month.dart           What each day has left, the headline, and suggesting a plan
+    moments.dart         Folding what belongs together, spotting trips, your usuals
+    settle.dart          Settling up in one payment, and wording a reminder
+    search.dart          Finding records by any word
     store.dart           Persistence (SQLite), undo, and upgrading old data
     cloud.dart           Syncing with a cloud copy: diffs, three-way merge, SyncedStorage
     import.dart          Adding records from a file, matched to yours by name
@@ -124,41 +131,38 @@ lib/
     firestore_cloud.dart The ledger in Firestore, one document per record
     account.dart         Google sign-in, and keeping the ledger in step with Firestore
   flows/
-    ask.dart             Question types: text, amount, count, pick, multi-pick, split
-    flows.dart           The command flows: expense, payment, group, friend, category
+    typed.dart           Reading one typed line
+    category_guess.dart  Which category a name belongs in
+    composer.dart        A record built from the line, and what is picked by hand
+    ask.dart             The answers a record needs: text, amount, pick, split, settle
+    flows.dart           Expense, payment, money in, group, friend and category
   screens/
-    flow_screen.dart     Runs a flow: step bar, answer chips, review, saving
-    ask_views.dart       The input for each question type
-    home_screen.dart     Balances, groups, recent activity, and the command bar
-    friend_screen.dart   One friend's balance, what is still open, and history
-    friends_screen.dart  Every friend, those not settled first
-    bill_screen.dart     One group's expenses and balances
-    spending_screen.dart A month of spending: total, comparison, bars, expenses
-    categories_screen.dart  The list of categories
-    category_screen.dart One category: its expenses, editing and deleting it
-    import_screen.dart   Choosing a file to import and previewing it
-    export_screen.dart   Saving records to a CSV or JSON file
-    backup.dart          The "Back up to Google" row and signing in
-    widgets.dart         Shared rows, labels, and the undo snackbar
+    home_screen.dart     The three tabs and the line to add from
+    compose_screen.dart  Typing a line, its chips, search, and changing a record
+    month_tab.dart       A month: days, moments, categories, people, trips
+    month_hero.dart      The headline and the bar for each day
+    plan_tab.dart        Limits, covering one from another, money set aside
+    plan_setup.dart      A suggested plan with sliders
+    people_tab.dart      Who owes whom
+    friend_screen.dart   One friend: settling up, a reminder, what is open
+    more_sheet.dart      The menu
+    groups_screen.dart, bill_screen.dart             Groups, and one group
+    categories_screen.dart, category_screen.dart     Categories, and one category
+    import_screen.dart, export_screen.dart, backup.dart
+    ask_views.dart       The full page for one answer, such as a split
+    sheets.dart          Saving with undo, short forms, and opening an answer
+    rows.dart            Rows for records and lists
     money_field.dart     Money fields that take sums, and the + − × ÷ keys
-test/                    Unit tests for data, sync and flows, widget tests for every flow
+    widgets.dart         Shared headings, labels, and the undo message
+assets/fonts/            Anek Latin, by Ek Type, under the SIL Open Font License
+test/                    Unit tests for data, reading lines and flows, widget tests for the app
 ```
 
-### Adding or changing a question
+### How a line becomes a record
 
-A flow is plain Dart with no widgets. It holds its questions as `Ask` objects and lists the ones that currently apply in `asks`:
+`readLine` turns text into a `Typed` value and never fails. `Composer` fills in a `CommandFlow` from it, skipping answers in `pick`. A flow is plain Dart: it holds its answers as `Ask` objects, each with a `problem` (null when valid) and a `phrase` for its chip; `save()` turns them into a new `Ledger`, and `review` lists what that means for everyone. All of it is tested without widgets, in `typed_test.dart`, `composer_test.dart` and `flows_test.dart`.
 
-```dart
-@override
-List<Ask> get asks => [
-  name, category, bill, amount, quantity, people,
-  if (_shared) ...[payer, split],
-];
-```
-
-`FlowScreen` shows the first question that is unanswered or invalid, so a conditional question is an `if` in that list. Each `Ask` has a `problem` (null when valid) and a `phrase` for its chip. `save()` turns the answers into a new `Ledger`, and `review` lists the review card lines. A flow that sets `date` gets a date picker on its review card. Flows are tested without widgets in `test/flows_test.dart`.
-
-To add a command, subclass `CommandFlow` and add a `Command` to the list in `home_screen.dart`, or a `Command.screen` for one that opens a page.
+To teach it a new phrase, add a case to `test/typed_test.dart` first, then to `_Line` in `typed.dart`. To teach it an everyday thing, add the word to `_kinds` in `category_guess.dart`.
 
 ## Money rules
 
@@ -167,8 +171,8 @@ To add a command, subclass `CommandFlow` and add a `Command` to the list in `hom
 - Percentages are stored as basis points, so 33.33% is exact.
 - If exactly one share is left blank, it gets the remainder.
 - A positive balance means the friend owes you; negative means you owe them. Expenses only between other people don't affect your balances.
-- Money received lowers what a friend owes you; money sent lowers what you owe them. `/income` affects no balance.
-- A payment can go toward several expenses. Ticked expenses are paid in the order ticked, each up to what is still open on it. For example, ₹31 toward ₹15 of lollipops then ₹17.50 of nachos pays the lollipops in full and ₹16 of the nachos, leaving ₹1.50 open. Any remainder goes to the overall balance. If the money runs out before a ticked expense, the page blocks until it is unticked or reordered. Nothing is counted twice.
+- Money received lowers what a friend owes you; money sent lowers what you owe them. Money in affects no balance.
+- A payment can go toward several expenses. Ticked expenses are paid in the order ticked, each up to what is still open on it. For example, ₹31 toward ₹15 of lollipops then ₹17.50 of nachos pays the lollipops in full and ₹16 of the nachos, leaving ₹1.50 open. Any remainder goes to the overall balance. If the money runs out before a ticked expense, it can't be saved until that one is unticked or reordered. Nothing is counted twice.
 - The part of a payment that goes to an expense counts in that expense's group; the rest counts in the payment's group, and a group's page lists every payment with money in it. Opening a payment doesn't change its allocation unless you change the amount or the ticks.
 - Deleting an expense keeps its payments; what they put toward it moves to the overall balance. Deleting a group deletes its expenses and moves its payments to General.
 
@@ -202,12 +206,12 @@ flutter test
 
 ### Manual device checks
 
-Widget tests use a simulated keyboard. After changing a flow, check on a real device that:
+Widget tests use a simulated keyboard. After changing the line or its sheets, check on a real device that:
 
-- Moving between typed answers keeps the keyboard open.
-- On iPhone, the amount keypad has no return key and Continue stays visible above it.
-- At the largest system text size, the question, input and Continue are reachable.
-- Android's back gesture steps back through questions and closes the flow from the first page.
+- The line, its chips and the save button stay in view above the keyboard.
+- Sliding across the month's bars picks days without scrolling the page.
+- At the largest system text size, every button can be reached.
+- Android's back gesture closes a sheet, then the line, then goes to Month, then leaves.
 
 ## Releasing
 
@@ -228,4 +232,4 @@ Without it, release builds use debug signing so `flutter run --release` works lo
 
 ## Not yet implemented
 
-Receipt scanning, bank imports, budgets, notifications, live sync between phones, and cloud backup on iOS.
+Receipt scanning, bank imports, notifications, live sync between phones, and cloud backup on iOS.
