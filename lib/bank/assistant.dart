@@ -62,8 +62,17 @@ class Assistant extends ChangeNotifier implements Reader {
     if (!_gone) notifyListeners();
   }
 
+  /// Looking and choosing take turns, so leaving the screen and coming back
+  /// while the model is being copied doesn't have two writing the same file.
+  static Future<void> _last = Future.value();
+  static Future<void> _inTurn(Future<void> Function() work) =>
+      _last = _last.then((_) => work());
+
   /// Looks for the model on this phone.
-  Future<void> look() async {
+  Future<void> look() => _inTurn(_look);
+
+  Future<void> _look() async {
+    if (_state == AssistantState.ready) return;
     try {
       final device = (await _channel.invokeMapMethod<String, Object?>(
         'device',
@@ -85,7 +94,7 @@ class Assistant extends ChangeNotifier implements Reader {
         final part = await found.copy('${file.path}.part');
         if (await _isOurs(part.path)) {
           part.renameSync(file.path);
-          if (await _trust(file.path)) return;
+          return _use(file.path);
         } else {
           part.deleteSync();
         }
@@ -99,7 +108,9 @@ class Assistant extends ChangeNotifier implements Reader {
   }
 
   /// Asks for the model file and keeps a copy.
-  Future<void> choose() async {
+  Future<void> choose() => _inTurn(_choose);
+
+  Future<void> _choose() async {
     _set(AssistantState.preparing);
     try {
       final path = await _channel.invokeMethod<String>('keepFile', {
@@ -122,19 +133,25 @@ class Assistant extends ChangeNotifier implements Reader {
   /// noting it when it is. A mark beside it saves checking hundreds of
   /// megabytes every time.
   Future<bool> _trust(String path) async {
-    final file = File(path);
     final mark = File('$path.ok');
-    final stamp =
-        '$sha ${file.lengthSync()} '
-        '${file.lastModifiedSync().millisecondsSinceEpoch}';
-    if (!mark.existsSync() || mark.readAsStringSync() != stamp) {
+    if (!mark.existsSync() || mark.readAsStringSync() != _stamp(path)) {
       _set(AssistantState.preparing);
       if (!await _isOurs(path)) return false;
-      mark.writeAsStringSync(stamp);
     }
+    _use(path);
+    return true;
+  }
+
+  String _stamp(String path) {
+    final FileStat(:size, :modified) = File(path).statSync();
+    return '$sha $size ${modified.millisecondsSinceEpoch}';
+  }
+
+  /// Takes the file at [path], which has been checked.
+  void _use(String path) {
+    File('$path.ok').writeAsStringSync(_stamp(path));
     _path = path;
     _set(AssistantState.ready);
-    return true;
   }
 
   Future<bool> _isOurs(String path) async {
