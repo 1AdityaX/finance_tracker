@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:clock/clock.dart';
+
 import '../data/ledger.dart';
 import '../data/money.dart';
 import '../data/month.dart';
@@ -19,36 +21,29 @@ class Line {
   final int sign;
 }
 
-/// A guided command: questions asked one at a time, then a review and save.
+/// Something being added or changed: the answers it needs and what they
+/// become.
 ///
 /// A flow is plain Dart: it builds its [asks] from earlier answers and turns
-/// the answers into a new [Ledger] in [save]. `FlowScreen` renders it.
+/// the answers into a new [Ledger] in [save]. For expenses, payments and
+/// money in, `Composer` fills it from the typed line.
 abstract class CommandFlow {
   CommandFlow(this.ledger);
 
   /// The ledger when the flow started.
   final Ledger ledger;
 
-  /// The app bar title, e.g. "New expense".
+  /// The heading over it, e.g. "New group".
   String get title;
 
   /// The questions still relevant to the answers so far, in order.
   List<Ask> get asks;
 
-  /// Questions already answered from where the flow was started, which the
-  /// flow skips.
-  Set<Ask> get preset => const {};
-
-  /// True when changing an existing record; the flow opens on its review.
+  /// True when changing an existing record.
   bool get editing => false;
 
-  /// When the record happened, for flows that keep a date. The review card
-  /// shows it, and tapping it picks another day.
+  /// When the record happened, for flows that keep a date.
   DateTime? date;
-
-  /// Whether the flow ends on a review card. Flows without one save straight
-  /// from their last question.
-  bool get hasReview => true;
 
   /// The review card's heading and amount. Read only once every ask is valid.
   ({String title, int amount}) get heading =>
@@ -78,9 +73,6 @@ abstract class _NameFlow extends CommandFlow {
 
   @override
   List<Ask> get asks => [name];
-
-  @override
-  bool get hasReview => false;
 }
 
 class BillFlow extends _NameFlow {
@@ -121,7 +113,7 @@ class BillFlow extends _NameFlow {
     bill: Bill(
       id: id,
       name: name.phrase,
-      created: existing?.created ?? DateTime.now(),
+      created: existing?.created ?? clock.now(),
     ),
   );
 }
@@ -261,7 +253,7 @@ mixin _Creates on CommandFlow {
     placeholder: 'Search or start a new group',
     label: (name) => 'New group “$name”',
     create: (name) {
-      final bill = Bill(id: newId(), name: name, created: DateTime.now());
+      final bill = Bill(id: newId(), name: name, created: clock.now());
       created.bills.add(bill);
       return bill.id;
     },
@@ -373,9 +365,7 @@ class ExpenseFlow extends CommandFlow with _Creates {
       quantity: () => quantity.count,
       from: e,
     );
-    date = e?.date ?? DateTime.now();
-    // Started from a bill's page, the bill is already known.
-    preset = {if (billId != null) bill, if (categoryId != null) category};
+    date = e?.date ?? clock.now();
   }
 
   @override
@@ -389,9 +379,6 @@ class ExpenseFlow extends CommandFlow with _Creates {
   late final MultiPickAsk people;
   late final PickAsk payer;
   late final SplitAsk split;
-
-  @override
-  Set<Ask> preset = const {};
 
   @override
   bool get editing => existing != null;
@@ -534,7 +521,7 @@ class ExpenseFlow extends CommandFlow with _Creates {
             _ => Line(
               [
                 'Spent in ${monthName(expense.date)}',
-                if (expense.date.year != DateTime.now().year) expense.date.year,
+                if (expense.date.year != clock.now().year) expense.date.year,
               ].join(' '),
               rupees(Spending(after, expense.date).total),
               detail: 'Including this',
@@ -650,8 +637,7 @@ class PaymentFlow extends CommandFlow with _Creates {
       keepWhile: () =>
           friend.selected == p?.friendId && bill.selected == p?.billId,
     );
-    date = p?.date ?? DateTime.now();
-    if (friendId != null) preset = {friend};
+    date = p?.date ?? clock.now();
   }
 
   @override
@@ -662,9 +648,6 @@ class PaymentFlow extends CommandFlow with _Creates {
   late final PickAsk friend;
   late final PickAsk bill;
   late final SettleAsk settle;
-
-  @override
-  Set<Ask> preset = const {};
 
   /// The ledger without the payment being edited, for "before" balances.
   late final Ledger _base = existing == null
@@ -762,7 +745,7 @@ class PaymentFlow extends CommandFlow with _Creates {
   ({String title, int amount}) get heading {
     final name = nameOf(friend.selected!);
     return (
-      title: direction == Direction.sent ? 'You sent $name' : '$name sent you',
+      title: direction == Direction.sent ? 'You paid $name' : '$name paid you',
       amount: amount.paise!,
     );
   }
@@ -813,7 +796,7 @@ class IncomeFlow extends CommandFlow {
       'Who gave it to you?',
       hint:
           'For money nobody owes back, like pocket money or a gift. When a '
-          'friend pays you back, use /receive instead.',
+          'friend pays you back, record that as paid by them.',
       choices: () => [for (final name in _sources) Choice(name, name)],
       describe: (c) => 'from ${c.label}',
       selected: i?.from,
@@ -833,7 +816,7 @@ class IncomeFlow extends CommandFlow {
       text: i?.note ?? '',
       emptyPhrase: 'no note',
     );
-    date = i?.date ?? DateTime.now();
+    date = i?.date ?? clock.now();
   }
 
   final Income? existing;

@@ -1,24 +1,37 @@
 import 'dart:convert';
 
+import 'package:clock/clock.dart';
 import 'package:finance_tracker/cloud/account.dart';
 import 'package:finance_tracker/data/ledger.dart';
-import 'package:finance_tracker/data/spending.dart';
 import 'package:finance_tracker/data/store.dart';
 import 'package:finance_tracker/main.dart';
-import 'package:finance_tracker/screens/widgets.dart';
+import 'package:finance_tracker/screens/month_hero.dart';
+import 'package:finance_tracker/screens/rows.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
+
+/// Every test runs on a Wednesday afternoon, with nine days left.
+final now = DateTime(2026, 12, 23, 14, 5);
+
+/// An app test at [now], whatever day it runs on.
+void appTest(String what, Future<void> Function(WidgetTester tester) body) =>
+    testWidgets(
+      what,
+      (tester) => withClock(Clock.fixed(now), () => body(tester)),
+    );
 
 Future<Store> pumpApp(
   WidgetTester tester, [
   Ledger? ledger,
   Account? account,
+  Storage? storage,
 ]) async {
   final store = Store(
-    MemoryStorage(ledger == null ? null : jsonEncode(ledger.toJson())),
+    storage ??
+        MemoryStorage(ledger == null ? null : jsonEncode(ledger.toJson())),
   );
   await store.load();
   await tester.pumpWidget(BetweenApp(store: store, account: account));
@@ -26,1226 +39,827 @@ Future<Store> pumpApp(
   return store;
 }
 
+/// An expense on [day] of December.
+Expense on(
+  int day,
+  String name,
+  int rupees, {
+  int hour = 12,
+  int month = 12,
+  List<String> people = const [],
+  String payer = me,
+  String? category,
+  String bill = generalBill,
+}) => expense(
+  id: '$month-$day-$name',
+  name: name,
+  amount: rupees * 100,
+  billId: bill,
+  payerId: payer,
+  parts: {me: 1, for (final p in people) p: 1},
+  date: DateTime(2026, month, day, hour),
+  categoryId: category,
+);
+
 extension on WidgetTester {
-  /// Scrolls the main list until [finder] is built and on screen.
+  /// Scrolls the screen's list until [finder] is built and on screen.
   Future<void> reveal(Finder finder) async {
-    if (finder.evaluate().isEmpty) {
+    if (finder.hitTestable().evaluate().isEmpty) {
+      final list = find.byWidgetPredicate(
+        (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+      );
       await scrollUntilVisible(
         finder,
-        200,
-        scrollable: find
-            .byWidgetPredicate(
-              (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
-            )
-            .last,
+        120,
+        scrollable: list.hitTestable().first,
       );
+      await pumpAndSettle();
+      await ensureVisible(finder.last);
     }
-    await ensureVisible(finder.last);
     await pumpAndSettle();
   }
 
-  /// Taps [text], scrolling the main list to it first when needed.
   Future<void> tapText(String text) async {
     await reveal(find.text(text));
-    await tap(find.text(text).last);
+    await tap(find.text(text).hitTestable().last);
     await pumpAndSettle();
   }
 
-  Future<void> type(String text) async {
-    await enterText(find.byType(TextField).last, text);
+  Future<void> tapTip(String tooltip) async {
+    await tap(find.byTooltip(tooltip).last);
     await pumpAndSettle();
   }
 
-  Future<void> next() => tapText('Continue');
+  /// Opens the line and types [text] in it.
+  Future<void> line(String text) async {
+    if (find.text('What did you spend?').evaluate().isNotEmpty &&
+        find.byType(TextField).evaluate().isEmpty) {
+      await tapText('What did you spend?');
+    }
+    await enterText(find.byType(TextField).first, text);
+    await pumpAndSettle();
+  }
+
+  /// Opens the More sheet and picks [row].
+  Future<void> more(String row) async {
+    await tap(find.byIcon(Icons.menu));
+    await pumpAndSettle();
+    await tapText(row);
+  }
+
+  /// Taps [day] in the month's bars.
+  Future<void> tapDay(int day, {int days = 31}) async {
+    final bars = getRect(find.byType(DayBars).hitTestable().first);
+    await tapAt(
+      Offset(bars.left + (day - 0.5) / days * bars.width, bars.top + 30),
+    );
+    await pumpAndSettle();
+  }
 }
 
+/// The big sentence at the top of Month.
+Finder headline(String text) => find.textContaining(text, findRichText: true);
+
 void main() {
-  testWidgets('first run explains the app and starts an expense', (
-    tester,
-  ) async {
-    await pumpApp(tester);
-    expect(
-      find.text('Track your spending and split costs, one question at a time.'),
-      findsOneWidget,
-    );
-    await tester.tapText('Add your first expense');
-    expect(find.text('What was it for?'), findsOneWidget);
-  });
-
-  testWidgets('/expense asks one question at a time and saves', (tester) async {
-    final store = await pumpApp(tester);
-    await tester.tapText('/expense');
-
-    expect(find.text('What was it for?'), findsOneWidget);
-    await tester.next();
-    expect(find.text('Type a name to continue.'), findsOneWidget);
-    await tester.type('Pizza');
-    expect(find.text('Type a name to continue.'), findsNothing);
-    await tester.next();
-
-    // Categories are the user's own: typing one offers to add it.
-    expect(find.text('Which category is it?'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), 'Food');
-    await tester.pumpAndSettle();
-    await tester.tapText('New category “Food”');
-
-    // The bill is asked even with only General, which Continue accepts;
-    // typing a name offers to start a new bill.
-    expect(find.text('Which group is it part of?'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), 'Goa');
-    await tester.pumpAndSettle();
-    expect(find.text('New group “Goa”'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), '');
-    await tester.pumpAndSettle();
-    await tester.next();
-
-    expect(find.text('How much did it cost?'), findsOneWidget);
-    expect(find.widgetWithText(ActionChip, 'in General'), findsOneWidget);
-    await tester.type('1200');
-    await tester.next();
-
-    expect(find.text('How many units?'), findsOneWidget);
-    await tester.tap(find.byTooltip('One more'));
-    await tester.tap(find.byTooltip('One more'));
-    await tester.tap(find.byTooltip('One more'));
-    await tester.pumpAndSettle();
-    await tester.next();
-
-    expect(find.text('Who shared it with you?'), findsOneWidget);
-    await tester.type('Rahul');
-    await tester.tapText('Add “Rahul” as a friend');
-    await tester.next();
-
-    expect(find.text('Who paid?'), findsOneWidget);
-    await tester.tapText('You'); // Picking moves on by itself.
-
-    // With 4 units the split starts by quantity.
-    expect(find.text('How do you want to split it?'), findsOneWidget);
-    await tester.tap(find.byTooltip('One more for Rahul'));
-    await tester.pumpAndSettle();
-    expect(find.text('All 4 units assigned'), findsOneWidget);
-    await tester.next();
-
-    expect(find.text('Look right?'), findsOneWidget);
-    expect(find.text('Rahul owes you'), findsOneWidget);
-    expect(find.text('₹300'), findsWidgets);
-    // The answers so far read like a sentence.
-    for (final phrase in ['Pizza', 'Food', 'in General', '₹1,200', '4 units']) {
-      expect(find.widgetWithText(ActionChip, phrase), findsOneWidget);
-    }
-    await tester.tapText('Add expense');
-
-    expect(store.ledger.expenses.single.shares.values, [90000, 30000]);
-    expect(store.ledger.categories.single.name, 'Food');
-    expect(
-      store.ledger.expenses.single.categoryId,
-      store.ledger.categories.single.id,
-    );
-    expect(find.text('“Pizza” added'), findsOneWidget);
-    expect(find.textContaining('Rahul owes you'), findsWidgets);
-  });
-
-  testWidgets('an expense can be split item by item', (tester) async {
-    final store = await pumpApp(tester, ledgerWith());
-    await tester.tapText('/expense');
-    await tester.type('Snacks');
-    await tester.next();
-    await tester.next(); // No category.
-    await tester.next(); // General.
-    await tester.type('100');
-    await tester.next();
-    await tester.next(); // 1 unit.
-    await tester.tapText('Rahul');
-    await tester.next();
-    await tester.tapText('You');
-
-    await tester.tapText('By item');
-    await tester.reveal(find.text('“Item 1” needs an amount.'));
-    expect(find.text('“Item 1” needs an amount.'), findsOneWidget);
-    final fields = find.descendant(
-      of: find.byType(Card),
-      matching: find.byType(TextField),
-    );
-    await tester.enterText(fields.at(0), 'Omelette');
-    await tester.enterText(fields.at(1), '80');
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilterChip, 'You').first);
-    await tester.tap(find.widgetWithText(FilterChip, 'Rahul').first);
-    await tester.pumpAndSettle();
-    expect(find.text('₹40 each'), findsOneWidget);
-    await tester.reveal(find.text('₹20 still to assign.'));
-    expect(find.text('₹20 still to assign.'), findsOneWidget);
-
-    await tester.tapText('Add item');
-    await tester.enterText(fields.at(2), 'Tea');
-    await tester.enterText(fields.at(3), '20');
-    await tester.pumpAndSettle();
-    final rahul = find.widgetWithText(FilterChip, 'Rahul').last;
-    await tester.ensureVisible(rahul);
-    await tester.pumpAndSettle();
-    await tester.tap(rahul);
-    await tester.pumpAndSettle();
-    await tester.reveal(find.text('All ₹100 assigned'));
-    expect(find.text('All ₹100 assigned'), findsOneWidget);
-    await tester.next();
-
-    expect(find.text('Omelette, Tea'), findsOneWidget);
-    expect(find.text('Rahul owes you'), findsOneWidget);
-    await tester.tapText('Add expense');
-    final saved = store.ledger.expenses.single;
-    expect(saved.shares, {me: 4000, 'rahul': 6000});
-    expect(saved.items.map((i) => i.name), ['Omelette', 'Tea']);
-  });
-
-  testWidgets('back returns to the previous question with answers kept', (
-    tester,
-  ) async {
-    await pumpApp(tester, ledgerWith());
-    await tester.tapText('/expense');
-    await tester.type('Pizza');
-    await tester.next();
-    await tester.next();
-    await tester.next();
-    await tester.type('500');
-
-    await tester.tap(find.byType(BackButton));
-    await tester.pumpAndSettle();
-    expect(find.text('Which group is it part of?'), findsOneWidget);
-    await tester.tap(find.byType(BackButton));
-    await tester.pumpAndSettle();
-    expect(find.text('Which category is it?'), findsOneWidget);
-    await tester.tap(find.byType(BackButton));
-    await tester.pumpAndSettle();
-    expect(find.text('Pizza'), findsWidgets);
-
-    // The system back gesture does the same.
-    await tester.next();
-    await tester.state<NavigatorState>(find.byType(Navigator).first).maybePop();
-    await tester.pumpAndSettle();
-    expect(find.text('What was it for?'), findsOneWidget);
-  });
-
-  testWidgets('tapping an answer revises it and returns to the review', (
-    tester,
-  ) async {
-    final store = await pumpApp(tester, ledgerWith());
-    await tester.tapText('/expense');
-    await tester.type('Pizza');
-    await tester.next();
-    await tester.next(); // No category.
-    await tester.next();
-    await tester.type('900');
-    await tester.next();
-    await tester.next();
-    await tester.tapText('Rahul');
-    await tester.next();
-    await tester.tapText('You');
-    await tester.next();
-    expect(find.text('Look right?'), findsOneWidget);
-
-    await tester.tap(find.widgetWithText(ActionChip, '₹900'));
-    await tester.pumpAndSettle();
-    await tester.type('1500');
-    await tester.next();
-    expect(find.text('Look right?'), findsOneWidget);
-    expect(find.text('₹750'), findsWidgets);
-    await tester.tapText('Add expense');
-    expect(store.ledger.balance('rahul'), 75000);
-  });
-
-  /// Answers /expense up to its review: Pizza, ₹900, with Rahul, you paid.
-  Future<void> toReview(WidgetTester tester) async {
-    await tester.tapText('/expense');
-    await tester.type('Pizza');
-    await tester.next();
-    await tester.next(); // No category.
-    await tester.next();
-    await tester.type('900');
-    await tester.next();
-    await tester.next();
-    await tester.tapText('Rahul');
-    await tester.next();
-    await tester.tapText('You');
-    await tester.next();
-    expect(find.text('Look right?'), findsOneWidget);
-  }
-
-  testWidgets('back never shows a review that no longer adds up', (
-    tester,
-  ) async {
-    await pumpApp(tester, ledgerWith());
-    await toReview(tester);
-    await tester.tap(find.widgetWithText(ActionChip, 'split equally'));
-    await tester.pumpAndSettle();
-    await tester.tapText('By amount');
-    await tester.tap(find.byType(BackButton));
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
-    expect(find.text('How do you want to split it?'), findsOneWidget);
-  });
-
-  testWidgets('back from a revised split returns to the review', (
-    tester,
-  ) async {
-    await pumpApp(tester, ledgerWith());
-    await toReview(tester);
-    await tester.tap(find.widgetWithText(ActionChip, 'split equally'));
-    await tester.pumpAndSettle();
-    await tester.tapText('By amount');
-    await tester.enterText(find.byType(TextField).first, '200');
-    await tester.pumpAndSettle();
-    await tester.tap(find.byType(BackButton));
-    await tester.pumpAndSettle();
-    expect(find.text('Look right?'), findsOneWidget);
-    expect(find.text('₹700'), findsWidgets);
-  });
-
-  testWidgets('re-picking the same answer is not an edit', (tester) async {
-    await pumpApp(tester, ledgerWith(expenses: [expense()]));
-    await tester.tapText('Dinner');
-    await tester.tap(find.widgetWithText(ActionChip, 'in General'));
-    await tester.pumpAndSettle();
-    await tester.tapText('General');
-    expect(find.text('Done'), findsOneWidget);
-  });
-
-  testWidgets('changing an answer from the review returns to it once', (
-    tester,
-  ) async {
-    await pumpApp(tester, ledgerWith());
-    await toReview(tester);
-    await tester.tap(find.widgetWithText(ActionChip, '₹900'));
-    await tester.pumpAndSettle();
-    await tester.next();
-    expect(find.text('Look right?'), findsOneWidget);
-    await tester.tap(find.byType(BackButton));
-    await tester.pumpAndSettle();
-    expect(find.text('How do you want to split it?'), findsOneWidget);
-  });
-
-  testWidgets('someone added after an exact split is asked about', (
-    tester,
-  ) async {
-    await pumpApp(tester, ledgerWith());
-    await toReview(tester);
-    await tester.tap(find.widgetWithText(ActionChip, 'split equally'));
-    await tester.pumpAndSettle();
-    await tester.tapText('By amount');
-    await tester.enterText(find.byType(TextField).first, '900');
-    await tester.pumpAndSettle();
-    await tester.next();
-    expect(find.text('Look right?'), findsOneWidget);
-    await tester.tap(find.widgetWithText(ActionChip, 'with Rahul'));
-    await tester.pumpAndSettle();
-    await tester.tapText('Priya');
-    await tester.next();
-    expect(find.text('How do you want to split it?'), findsOneWidget);
-  });
-
-  testWidgets('a quick second Enter does not skip the next question', (
-    tester,
-  ) async {
-    await pumpApp(tester, ledgerWith());
-    await tester.tapText('/expense');
-    await tester.type('Pizza');
-    await tester.next();
-    await tester.next(); // No category.
-    await tester.next();
-    await tester.enterText(find.byType(TextField), '900');
-    await tester.testTextInput.receiveAction(TextInputAction.next);
-    await tester.testTextInput.receiveAction(TextInputAction.next);
-    await tester.pumpAndSettle();
-    expect(find.text('How many units?'), findsOneWidget);
-  });
-
-  testWidgets('an edit left with Back is still saved', (tester) async {
-    final store = await pumpApp(tester, ledgerWith(expenses: [expense()]));
-    await tester.tapText('Dinner');
-    expect(find.text('Done'), findsOneWidget);
-    await tester.tap(find.widgetWithText(ActionChip, 'Dinner'));
-    await tester.pumpAndSettle();
-    await tester.type('Lunch');
-    await tester.tap(find.byType(BackButton));
-    await tester.pumpAndSettle();
-    await tester.tapText('Save changes');
-    expect(store.ledger.expenses.single.name, 'Lunch');
-  });
-
-  testWidgets('the step count leaves out questions already answered', (
-    tester,
-  ) async {
-    await pumpApp(tester);
-    await tester.tapText('/expense');
-    // Who paid and how to split only come in once friends share it.
-    expect(find.text('1 of 6'), findsOneWidget);
-  });
-
-  testWidgets('closing asks only when answers would be lost', (tester) async {
-    final store = await pumpApp(tester, ledgerWith());
-    await tester.tapText('/expense');
-    await tester.tap(find.byTooltip('Close'));
-    await tester.pumpAndSettle();
-    expect(find.text('Friends'), findsOneWidget, reason: 'nothing to lose');
-
-    await tester.tapText('/expense');
-    await tester.type('Pizza');
-    await tester.next();
-    await tester.tap(find.byTooltip('Close'));
-    await tester.pumpAndSettle();
-    await tester.tapText('Keep editing');
-    expect(find.text('Which category is it?'), findsOneWidget);
-    await tester.tap(find.byTooltip('Close'));
-    await tester.pumpAndSettle();
-    await tester.tapText('Discard');
-    expect(store.ledger.expenses, isEmpty);
-    expect(find.text('Friends'), findsOneWidget);
-  });
-
-  testWidgets('a bill made first shows on home', (tester) async {
-    await pumpApp(tester);
-    await tester.tapText('/group');
-    await tester.type('Goa trip');
-    await tester.tapText('Create group');
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-    expect(find.text('Goa trip'), findsOneWidget);
-  });
-
-  testWidgets('a friend’s activity shows what is settled', (tester) async {
-    await pumpApp(
-      tester,
-      ledgerWith(
-        expenses: [
-          expense(),
-          expense(id: 'e2', name: 'Cab', amount: 40000),
-        ],
-        payments: [
-          payment(amount: 60000, expenseId: 'e1'),
-          payment(id: 'p2', amount: 5000, expenseId: 'e2'),
-        ],
-      ),
-    );
-    await tester.tapText('Rahul');
-    expect(find.textContaining('₹150 of ₹200 left'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.textContaining('· ₹150 left'),
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
-    expect(find.textContaining('settled'), findsWidgets);
-    expect(find.textContaining('· ₹150 left'), findsOneWidget);
-  });
-
-  testWidgets('a friend page lists what is still open, and when', (
-    tester,
-  ) async {
-    await pumpApp(
-      tester,
-      ledgerWith(
-        expenses: [
-          expense(),
-          expense(id: 'e2', name: 'Cab', amount: 40000),
-          expense(id: 'e3', name: 'Lunch', amount: 30000, payerId: 'rahul'),
-        ],
-        payments: [
-          payment(amount: 60000, expenseId: 'e1'),
-          payment(id: 'p2', amount: 5000, expenseId: 'e2'),
-          payment(id: 'p3', amount: 1000),
-        ],
-      ),
-    );
-    await tester.tapText('Rahul');
-    // Rahul owes ₹150 on the Cab, you owe him ₹150 for the Lunch, and he
-    // sent ₹10 without picking what for: those settle the Cab, the oldest
-    // first, leaving ₹10 of the Lunch that you owe.
-    expect(find.text('Still open (1)'), findsOneWidget);
-    expect(find.textContaining('₹10 of ₹150 left · you owe'), findsOneWidget);
-    expect(
-      find.textContaining('2 earlier expenses are settled'),
-      findsOneWidget,
-    );
-    expect(find.text('Not linked to an expense'), findsNothing);
-  });
-
-  testWidgets('the keyboard stays with the next typed answer', (tester) async {
-    await pumpApp(tester, ledgerWith());
-    await tester.tapText('/expense');
-    await tester.type('Pizza');
-    await tester.next();
-    await tester.next(); // No category.
-    // Search the bill list, pick from the keyboard, land on the amount.
-    await tester.tap(find.byType(TextField));
-    await tester.enterText(find.byType(TextField), 'goa');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
-    await tester.pumpAndSettle();
-    expect(find.text('How much did it cost?'), findsOneWidget);
-    expect(find.widgetWithText(ActionChip, 'in Goa trip'), findsOneWidget);
-    final amount = tester.widget<TextField>(find.byType(TextField));
-    expect(amount.focusNode!.hasFocus, isTrue);
-    expect(tester.testTextInput.isVisible, isTrue);
-  });
-
-  testWidgets('/bill opens the new bill, ready for its first expense', (
-    tester,
-  ) async {
-    await pumpApp(tester, ledgerWith());
-    await tester.tapText('/group');
-    await tester.type('Flat');
-    await tester.tapText('Create group');
-    expect(find.text('No expenses yet.'), findsOneWidget);
-    await tester.tapText('Add expense');
-    await tester.type('Rent');
-    await tester.next();
-    expect(find.widgetWithText(ActionChip, 'in Flat'), findsOneWidget);
-  });
-
-  testWidgets('/receive links the payment to an expense', (tester) async {
-    final store = await pumpApp(tester, ledgerWith(expenses: [expense()]));
-    await tester.tapText('/receive');
-    expect(find.text('How much did you receive?'), findsOneWidget);
-    await tester.type('600');
-    await tester.next();
-    expect(find.text('owes you ₹600'), findsWidgets);
-    await tester.tapText('Rahul');
-    await tester.tapText('General');
-    expect(find.text('Which expenses is it for?'), findsOneWidget);
-    expect(find.text('All ₹600 goes toward the overall balance.'), findsOne);
-    await tester.tapText('Dinner'); // Ticking stays on the page.
-    expect(find.text('₹600, paid in full'), findsOneWidget);
-    expect(find.text('All ₹600 goes to these expenses.'), findsOneWidget);
-    await tester.next();
-    expect(find.text('Paid in full'), findsOneWidget);
-    expect(find.text('settled up'), findsWidgets);
-    await tester.tapText('Record ₹600 received');
-    expect(store.ledger.payments.single.settles, {'e1': 60000});
-    expect(store.ledger.balance('rahul'), 0);
-    expect(find.text('You’re all settled up.'), findsOneWidget);
-  });
-
-  testWidgets('a save builds on the latest ledger, not a stale copy', (
-    tester,
-  ) async {
-    final store = await pumpApp(tester, ledgerWith(expenses: [expense()]));
-    await tester.tapText('/group');
-    // Something changes the ledger while the flow is open.
-    await store.save(store.ledger.removeExpense('e1'), 'Deleted');
-    await tester.type('Flat');
-    await tester.tapText('Create group');
-    expect(store.ledger.expenses, isEmpty);
-    expect(store.ledger.bills.map((b) => b.name), contains('Flat'));
-  });
-
-  testWidgets('/sent lowers what you owe', (tester) async {
-    final store = await pumpApp(
-      tester,
-      ledgerWith(expenses: [expense(payerId: 'rahul')]),
-    );
-    await tester.tapText('/sent');
-    expect(find.text('How much did you send?'), findsOneWidget);
-    await tester.type('600');
-    await tester.next();
-    expect(find.text('you owe ₹600'), findsOneWidget);
-    await tester.tapText('Rahul');
-    await tester.tapText('General');
-    await tester.tapText('Dinner');
-    await tester.next();
-    await tester.tapText('Record ₹600 sent');
-    expect(store.ledger.balance('rahul'), 0);
-    expect(find.text('₹600 to Rahul recorded'), findsOneWidget);
-  });
-
-  testWidgets('/friend adds a friend', (tester) async {
-    final store = await pumpApp(tester);
-    await tester.tapText('Type a command');
-    await tester.enterText(find.byType(TextField), 'friend');
-    await tester.testTextInput.receiveAction(TextInputAction.go);
-    await tester.pumpAndSettle();
-    expect(find.text('What’s your friend’s name?'), findsOneWidget);
-    await tester.type('Asha');
-    await tester.tapText('Add friend');
-    expect(store.ledger.friends.single.name, 'Asha');
-    // Settled friends wait on the friends page rather than home.
-    expect(find.text('Asha'), findsNothing);
-    expect(find.text('You’re settled up with everyone.'), findsOneWidget);
-    await tester.tapText('All friends');
-    expect(find.text('Settled up'), findsOneWidget);
-    expect(find.text('Asha'), findsOneWidget);
-  });
-
-  testWidgets('home lists only friends with money open; /friends lists all', (
-    tester,
-  ) async {
-    await pumpApp(tester, ledgerWith(expenses: [expense()]));
-    expect(find.text('Rahul'), findsOneWidget);
-    expect(find.text('Priya'), findsNothing);
-    expect(find.text('2 friends'), findsOneWidget);
-    await tester.tapText('Type a command');
-    await tester.enterText(find.byType(TextField), 'friends');
-    await tester.testTextInput.receiveAction(TextInputAction.go);
-    await tester.pumpAndSettle();
-    expect(find.text('Not settled'), findsOneWidget);
-    expect(find.text('Settled up'), findsOneWidget);
-    expect(find.text('Priya'), findsOneWidget);
-    expect(find.text('Rahul'), findsOneWidget);
-  });
-
-  testWidgets('/undo reverts the last change', (tester) async {
-    final store = await pumpApp(tester, ledgerWith());
-    await tester.tapText('/group');
-    await tester.type('Flat');
-    await tester.tapText('Create group');
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-    await tester.tap(find.byType(TextField));
-    await tester.enterText(find.byType(TextField), 'undo');
-    await tester.pumpAndSettle();
-    expect(find.text('Undo: “Flat” created'), findsOneWidget);
-    await tester.testTextInput.receiveAction(TextInputAction.go);
-    await tester.pumpAndSettle();
-    expect(store.ledger.bills.map((b) => b.name), isNot(contains('Flat')));
-    expect(find.text('Undid: “Flat” created'), findsOneWidget);
-  });
-
-  testWidgets('an unreadable save shows an error and can retry', (
-    tester,
-  ) async {
-    final storage = MemoryStorage('{broken');
-    final store = Store(storage);
-    await store.load();
-    await tester.pumpWidget(BetweenApp(store: store));
-    await tester.pumpAndSettle();
-    expect(find.text('Your records couldn’t be opened'), findsOneWidget);
-    storage.json = jsonEncode(ledgerWith().toJson());
-    await tester.tapText('Try again');
-    expect(find.text('Friends'), findsOneWidget);
-  });
-
-  testWidgets('commas in an amount are digit grouping', (tester) async {
-    await pumpApp(tester, ledgerWith());
-    await tester.tapText('/expense');
-    await tester.type('Rent');
-    await tester.next();
-    await tester.next(); // No category.
-    await tester.next();
-    await tester.type('12,000');
-    expect(find.text('12000'), findsOneWidget);
-  });
-
-  testWidgets('an amount can be a sum, like in a spreadsheet', (tester) async {
-    final store = await pumpApp(tester, ledgerWith());
-    await tester.tapText('/expense');
-    await tester.type('Rent');
-    await tester.next();
-    await tester.next(); // No category.
-    await tester.next();
-    await tester.type('1000');
-    // The keypad has no minus, so the keys under the field type it.
-    await tester.tap(find.bySemanticsLabel('Minus'));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byType(TextField),
-      '${tester.widget<TextField>(find.byType(TextField)).controller!.text}300',
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('1000-300'), findsOneWidget);
-    expect(find.text('= ₹700'), findsOneWidget);
-    await tester.next();
-    // Moving on shows the result in the answers so far.
-    expect(find.widgetWithText(ActionChip, '₹700'), findsOneWidget);
-    await tester.next(); // 1 unit.
-    await tester.next(); // Just you.
-    await tester.tapText('Add expense');
-    expect(store.ledger.expenses.single.amount, 70000);
-  });
-
-  testWidgets('split amounts take sums too', (tester) async {
-    final store = await pumpApp(tester, ledgerWith());
-    await tester.tapText('/expense');
-    await tester.type('Dinner');
-    await tester.next();
-    await tester.next();
-    await tester.next();
-    await tester.type('1200');
-    await tester.next();
-    await tester.next();
-    await tester.tapText('Rahul');
-    await tester.next();
-    await tester.tapText('You');
-    await tester.tapText('By amount');
-    await tester.enterText(find.byType(TextField).last, '2*450');
-    await tester.pumpAndSettle();
-    expect(find.text('All ₹1,200 assigned'), findsOneWidget);
-    await tester.next();
-    await tester.tapText('Add expense');
-    expect(store.ledger.expenses.single.shares, {me: 30000, 'rahul': 90000});
-  });
-
-  testWidgets('typing a slash command filters and runs it', (tester) async {
-    await pumpApp(tester, ledgerWith());
-    await tester.tap(find.byType(TextField));
-    await tester.pumpAndSettle();
-    expect(find.text('/friend'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), 'gr');
-    await tester.pumpAndSettle();
-    expect(find.text('/group'), findsOneWidget);
-    expect(find.text('/expense'), findsNothing);
-    await tester.testTextInput.receiveAction(TextInputAction.go);
-    await tester.pumpAndSettle();
-    expect(find.text('What should the group be called?'), findsOneWidget);
-    await tester.type('goa TRIP');
-    await tester.tapText('Create group');
-    expect(find.text('You already have a group called “goa TRIP”.'), findsOne);
-  });
-
-  testWidgets('undo removes a new bill and closes its screen', (tester) async {
-    final store = await pumpApp(tester, ledgerWith());
-    await tester.tapText('/group');
-    await tester.type('Flat');
-    await tester.tapText('Create group');
-    expect(store.ledger.bills.map((b) => b.name), contains('Flat'));
-    await tester.tapText('Undo');
-    expect(store.ledger.bills.map((b) => b.name), isNot(contains('Flat')));
-    expect(find.text('Friends'), findsOneWidget);
-  });
-
-  testWidgets('an expense opens on its review and can be deleted', (
-    tester,
-  ) async {
-    final store = await pumpApp(tester, ledgerWith(expenses: [expense()]));
-    await tester.tapText('Dinner');
-    expect(find.text('Edit expense'), findsOneWidget);
-    expect(find.text('Tap an answer above to change it.'), findsOneWidget);
-    await tester.tap(find.byTooltip('Delete'));
-    await tester.pumpAndSettle();
-    expect(store.ledger.expenses, isEmpty);
-    expect(find.text('“Dinner” deleted'), findsOneWidget);
-    await tester.tapText('Undo');
-    expect(store.ledger.expenses, hasLength(1));
-  });
-
-  testWidgets('a friend page records a payment with the friend filled in', (
-    tester,
-  ) async {
-    final store = await pumpApp(tester, ledgerWith(expenses: [expense()]));
-    await tester.tapText('Rahul');
-    expect(find.text('Rahul owes you ₹600.'), findsOneWidget);
-    await tester.tapText('Received');
-    await tester.type('100');
-    await tester.next();
-    expect(find.text('Which group is it for?'), findsOneWidget);
-    expect(find.widgetWithText(ActionChip, 'from Rahul'), findsOneWidget);
-    await tester.tapText('General');
-    await tester.next(); // Not for any expense in particular.
-    await tester.tapText('Record ₹100 received');
-    expect(store.ledger.balance('rahul'), 50000);
-    expect(find.text('Rahul owes you ₹500.'), findsOneWidget);
-  });
-
-  testWidgets('a bill page adds expenses to that bill', (tester) async {
-    final store = await pumpApp(tester, ledgerWith());
-    await tester.tapText('Goa trip');
-    await tester.tapText('Add expense');
-    await tester.type('Hotel');
-    await tester.next();
-    await tester.next(); // No category.
-    expect(find.text('How much did it cost?'), findsOneWidget);
-    expect(find.widgetWithText(ActionChip, 'in Goa trip'), findsOneWidget);
-    await tester.type('3000');
-    await tester.next();
-    await tester.next();
-    await tester.tapText('Priya');
-    await tester.next();
-    await tester.tapText('Priya');
-    await tester.next();
-    await tester.tapText('Add expense');
-    expect(store.ledger.expenses.single.billId, 'goa');
-    expect(find.text('₹3,000'), findsWidgets);
-  });
-
-  testWidgets('a friend can be renamed, and removed once unused', (
-    tester,
-  ) async {
-    final store = await pumpApp(tester, ledgerWith(expenses: [expense()]));
-    await tester.tapText('Rahul');
-    await tester.tap(find.byType(PopupMenuButton<VoidCallback>));
-    await tester.pumpAndSettle();
-    await tester.tapText('Rename');
-    await tester.type('Rahul K');
-    await tester.tapText('Save name');
-    expect(store.ledger.friend('rahul')!.name, 'Rahul K');
-    expect(find.text('Rahul K'), findsWidgets);
-
-    await tester.tap(find.byType(PopupMenuButton<VoidCallback>));
-    await tester.pumpAndSettle();
-    await tester.tapText('Remove friend');
-    expect(find.textContaining('can’t be removed'), findsOneWidget);
-    expect(store.ledger.friend('rahul'), isNotNull);
-
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-    expect(find.text('Priya'), findsNothing, reason: 'settled, so not on home');
-    await tester.tapText('All friends');
-    await tester.tapText('Priya');
-    await tester.tap(find.byType(PopupMenuButton<VoidCallback>));
-    await tester.pumpAndSettle();
-    await tester.tapText('Remove friend');
-    expect(store.ledger.friend('priya'), isNull);
-    expect(find.text('Priya removed'), findsOneWidget);
-  });
-
-  testWidgets('deleting a bill takes its expenses, and undo brings both', (
-    tester,
-  ) async {
-    final store = await pumpApp(
-      tester,
-      ledgerWith(
-        expenses: [expense(billId: 'goa', name: 'Hotel')],
-      ),
-    );
-    await tester.tapText('Goa trip');
-    await tester.tap(find.byType(PopupMenuButton<VoidCallback>));
-    await tester.pumpAndSettle();
-    await tester.tapText('Delete group');
-    expect(store.ledger.bill('goa'), isNull);
-    expect(store.ledger.expenses, isEmpty);
-    expect(find.text('“Goa trip” and its expense deleted'), findsOneWidget);
-    await tester.tapText('Undo');
-    expect(store.ledger.expense('e1')!.billId, 'goa');
-  });
-
-  testWidgets('General has no rename or delete', (tester) async {
-    await pumpApp(tester, ledgerWith());
-    await tester.tapText('General');
-    expect(find.byType(PopupMenuButton<VoidCallback>), findsNothing);
-  });
-
-  testWidgets('a landscape phone with the keyboard up does not overflow', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(740, 360);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await pumpApp(tester, ledgerWith());
-    await tester.tapText('/expense');
-    await tester.type('Pizza');
-    await tester.next();
-    await tester.next(); // No category.
-    await tester.next();
-    tester.view.viewInsets = const FakeViewPadding(bottom: 200);
-    await tester.pumpAndSettle();
-    expect(find.text('How much did it cost?'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('screens fit small phones at large text sizes', (tester) async {
-    tester.view.physicalSize = const Size(320, 568);
-    tester.view.devicePixelRatio = 1;
-    tester.platformDispatcher.textScaleFactorTestValue = 1.8;
-    addTearDown(tester.view.reset);
-    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-
-    await pumpApp(tester, ledgerWith(expenses: [expense()]));
-    await tester.tapText('/expense');
-    await tester.type('A long expense name');
-    await tester.next();
-    await tester.next(); // No category.
-    await tester.next();
-    await tester.type('1200');
-    await tester.next();
-    await tester.next();
-    await tester.tapText('Rahul');
-    await tester.next();
-    await tester.tapText('You');
-    await tester.tapText('By amount');
-    await tester.next();
-    expect(find.textContaining('still to assign'), findsWidgets);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('an expense that was just yours skips who paid and the split', (
-    tester,
-  ) async {
-    final store = await pumpApp(tester, ledgerWith());
-    await tester.tapText('/expense');
-    await tester.type('Coffee');
-    await tester.next();
-    await tester.tapText('Travel'); // Picking moves on by itself.
-    await tester.next();
-    await tester.type('150');
-    await tester.next();
-    await tester.next();
-    expect(find.text('Who shared it with you?'), findsOneWidget);
-    await tester.next();
-
-    expect(find.text('Look right?'), findsOneWidget);
-    expect(find.widgetWithText(ActionChip, 'just you'), findsOneWidget);
-    expect(find.textContaining('owes'), findsNothing);
-    expect(find.textContaining('Spent in '), findsOneWidget);
-    await tester.tapText('Add expense');
-    final saved = store.ledger.expenses.single;
-    expect(saved.personal, isTrue);
-    expect(saved.categoryId, 'travel');
-  });
-
-  testWidgets('personal spending alone moves past the welcome', (tester) async {
-    await pumpApp(tester, Ledger.empty.put(expense: expense(parts: {me: 1})));
-    expect(find.text('Add your first expense'), findsNothing);
-    expect(find.text('Spent in ${monthName(DateTime.now())}'), findsOneWidget);
-  });
-
-  testWidgets('the review’s date can be moved to another day', (tester) async {
-    final store = await pumpApp(tester, ledgerWith(expenses: [expense()]));
-    await tester.tapText('Dinner');
-    await tester.tapText('Change');
-    await tester.tap(find.byTooltip('Switch to input'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).last, '01/15/2025');
-    await tester.tapText('OK');
-    expect(find.text(shortDate(DateTime(2025, 1, 15))), findsOneWidget);
-    await tester.tapText('Save changes');
-    expect(store.ledger.expenses.single.date, DateTime(2025, 1, 15));
-  });
-
-  testWidgets('spending shows the month by category and narrows the list', (
-    tester,
-  ) async {
-    final now = DateTime.now();
-    final thisMonth = DateTime(now.year, now.month);
-    final lastMonth = DateTime(now.year, now.month - 1);
-    await pumpApp(
-      tester,
-      ledgerWith(
-        expenses: [
-          expense(
-            name: 'Train',
-            amount: 50000,
-            parts: {me: 1},
-            categoryId: 'travel',
-            date: thisMonth,
-          ),
-          expense(
-            id: 'e2',
-            name: 'Flat',
-            amount: 200000,
-            parts: {me: 1},
-            categoryId: 'rent',
-            date: thisMonth,
-          ),
-          // Split with Rahul: only your ₹600 is spending.
-          expense(id: 'e3', name: 'Dinner', date: thisMonth),
-          expense(
-            id: 'e4',
-            name: 'Old',
-            amount: 100000,
-            parts: {me: 1},
-            date: lastMonth,
-          ),
-        ],
-      ),
-    );
-    expect(find.text('Most on Rent'), findsOneWidget);
-    await tester.tapText('Spent in ${monthName(now)}');
-
-    final month = monthName(now);
-    expect(find.text('You’ve spent ₹3,100 so far in $month.'), findsOneWidget);
-    expect(find.text('₹2,100 more than this time last month'), findsOneWidget);
-    // Shares of the month, with no category last whatever its size.
-    for (final share in ['65%', '16%', '19%']) {
-      expect(find.text(share), findsOneWidget);
-    }
-    await tester.reveal(find.text('Dinner'));
-    expect(
-      find.text('your share of ₹1,200 · ${shortDate(thisMonth)}'),
-      findsOne,
-    );
-
-    await tester.tapText('Rent');
-    expect(find.text('Flat'), findsOneWidget);
-    expect(find.text('Train'), findsNothing);
-    await tester.tapText('Show all');
-    await tester.reveal(find.text('Train'));
-    expect(find.text('Train'), findsOneWidget);
-
-    await tester.tap(find.byTooltip('Previous month'));
-    await tester.pumpAndSettle();
-    expect(
-      find.text('You spent ₹1,000 in ${monthName(lastMonth)}.'),
-      findsOneWidget,
-    );
-    await tester.tap(find.byTooltip('Next month'));
-    await tester.pumpAndSettle();
-    final next = find.widgetWithIcon(IconButton, Icons.chevron_right);
-    expect(tester.widget<IconButton>(next).onPressed, isNull);
-  });
-
-  testWidgets('/spending opens from the command bar', (tester) async {
-    await pumpApp(tester, ledgerWith());
-    await tester.tap(find.byType(TextField));
-    await tester.enterText(find.byType(TextField), 'spe');
-    await tester.testTextInput.receiveAction(TextInputAction.go);
-    await tester.pumpAndSettle();
-    expect(
-      find.text('Nothing spent in ${monthName(DateTime.now())} yet.'),
-      findsOneWidget,
-    );
-  });
-
-  testWidgets('categories can be added, renamed and deleted', (tester) async {
-    final store = await pumpApp(
-      tester,
-      ledgerWith(expenses: [expense(categoryId: 'travel')]),
-    );
-    await tester.tapText('Spent in ${monthName(DateTime.now())}');
-    await tester.tap(find.byTooltip('Categories'));
-    await tester.pumpAndSettle();
-    expect(find.text('1 expense'), findsOneWidget);
-
-    await tester.tapText('New category');
-    await tester.type('rent');
-    await tester.next();
-    expect(find.text('You already have a category called “rent”.'), findsOne);
-    await tester.type('Food');
-    await tester.next();
-    expect(find.text('Count it in your spending?'), findsOneWidget);
-    await tester.tapText('Yes, count it'); // Picking saves.
-    expect(store.ledger.categories.map((c) => c.name), contains('Food'));
-
-    // Each category has its own page, with edit and delete in its menu.
-    await tester.tapText('Travel');
-    expect(find.text('1 expense'), findsNothing);
-    expect(find.textContaining('in all, 1 expense'), findsOneWidget);
-    await tester.tap(find.byType(PopupMenuButton<VoidCallback>));
-    await tester.pumpAndSettle();
-    await tester.tapText('Edit');
-    await tester.type('Trips');
-    await tester.next();
-    await tester.tapText('No, leave it out');
-    expect(store.ledger.category('travel')!.name, 'Trips');
-    expect(store.ledger.category('travel')!.counted, isFalse);
-    expect(find.textContaining('not counted in your spending'), findsOneWidget);
-
-    await tester.tap(find.byType(PopupMenuButton<VoidCallback>));
-    await tester.pumpAndSettle();
-    await tester.tapText('Delete category');
-    expect(
-      find.text('“Trips” deleted. Its expense now has no category.'),
-      findsOneWidget,
-    );
-    expect(store.ledger.expenses.single.categoryId, isNull);
-    await tester.tapText('Undo');
-    expect(store.ledger.expenses.single.categoryId, 'travel');
-  });
-
-  testWidgets('the review’s date is its own button for screen readers', (
-    tester,
-  ) async {
-    final semantics = tester.ensureSemantics();
-    await pumpApp(tester, ledgerWith(expenses: [expense()]));
-    await tester.tapText('Dinner');
-    final card = tester.getSemantics(find.text('Dinner').last);
-    expect(card.getSemanticsData().hasAction(SemanticsAction.tap), isFalse);
-    expect(find.bySemanticsLabel(RegExp(r'^Date: .*\. Change$')), findsOne);
-    semantics.dispose();
-  });
-
-  testWidgets('a narrowed list follows the rows on screen', (tester) async {
-    final now = DateTime.now();
-    await pumpApp(
-      tester,
-      ledgerWith(
-        expenses: [
-          expense(
-            name: 'Flat',
-            parts: {me: 1},
-            categoryId: 'rent',
-            date: DateTime(now.year, now.month),
-          ),
-          expense(
-            id: 'e2',
-            name: 'Snack',
-            parts: {me: 1},
-            date: DateTime(now.year, now.month - 1),
-          ),
-        ],
-      ),
-    );
-    await tester.tapText('Spent in ${monthName(now)}');
-    // One category this month: no bar, but still a full-size target.
-    final row = find.ancestor(
-      of: find.text('Rent'),
-      matching: find.byType(InkWell),
-    );
-    expect(tester.getSize(row).height, greaterThanOrEqualTo(48));
-    await tester.tapText('Rent');
-    expect(find.text('Show all'), findsOneWidget);
-
-    // Last month has no Rent row, so nothing is narrowed there.
-    await tester.tap(find.byTooltip('Previous month'));
-    await tester.pumpAndSettle();
-    expect(find.text('Show all'), findsNothing);
-    await tester.reveal(find.text('Snack'));
-    expect(find.text('Snack'), findsOneWidget);
-    await tester.tap(find.byTooltip('Next month'));
-    await tester.pumpAndSettle();
-    expect(find.text('Show all'), findsOneWidget);
-  });
-
-  testWidgets('one payment can pay off several expenses', (tester) async {
-    // Rahul owes ₹15 for a lollipop and ₹17.50 for nachos, and sends ₹31.
-    final store = await pumpApp(
-      tester,
-      ledgerWith(
-        expenses: [
-          expense(id: 'lolly', name: 'Lollipop', amount: 3000),
-          expense(id: 'nachos', name: 'Nachos', amount: 3500),
-        ],
-      ),
-    );
-    await tester.tapText('/receive');
-    await tester.type('31');
-    await tester.next();
-    await tester.tapText('Rahul');
-    await tester.tapText('General');
-    await tester.tapText('Lollipop');
-    await tester.tapText('Nachos');
-    // Ticked first, the lollipop is paid in full.
-    expect(find.text('1st · ₹15, paid in full'), findsOneWidget);
-    expect(find.text('2nd · ₹16 of ₹17.50, ₹1.50 left'), findsOneWidget);
-    await tester.next();
-
-    expect(
-      find.widgetWithText(ActionChip, 'for Lollipop and Nachos'),
-      findsOne,
-    );
-    expect(find.text('₹1.50 still open'), findsOneWidget);
-    await tester.tapText('Record ₹31 received');
-    expect(store.ledger.payments.single.settles, {
-      'lolly': 1500,
-      'nachos': 1600,
+  group('the first time', () {
+    appTest('an example shows what one line can do', (tester) async {
+      final store = await pumpApp(tester);
+      expect(find.text('Type it like you’d say it'), findsOneWidget);
+      await tester.tapText('235 snacks with Rahul');
+
+      // It says who is new, and takes a first category from the words.
+      expect(find.text('With Rahul'), findsOneWidget);
+      expect(find.text('Food'), findsOneWidget);
+      expect(find.textContaining('Rahul is new'), findsOneWidget);
+      expect(find.text('Your share'), findsOneWidget);
+      expect(find.text('₹117.50'), findsWidgets);
+      await tester.tapText('Add expense');
+
+      expect(find.text('Type it like you’d say it'), findsNothing);
+      final ledger = store.ledger;
+      expect(ledger.friends.single.name, 'Rahul');
+      expect(ledger.categories.single.name, 'Food');
+      expect(ledger.expenses.single.name, 'Snacks');
+      expect(ledger.balance(ledger.friends.single.id), 11750);
+      // One undo takes all of it back.
+      await tester.tapText('Undo');
+      expect(store.ledger.friends, isEmpty);
+      expect(store.ledger.expenses, isEmpty);
     });
-    expect(store.ledger.balance('rahul'), 150);
 
-    await tester.tapText('Rahul');
-    expect(find.text('Rahul owes you ₹1.50.'), findsOneWidget);
-    expect(find.textContaining('for Lollipop and Nachos'), findsOneWidget);
-    expect(find.textContaining('₹1.50 left'), findsOneWidget);
-  });
-
-  testWidgets('a payment can’t continue with an expense it runs out before', (
-    tester,
-  ) async {
-    await pumpApp(
-      tester,
-      ledgerWith(
-        expenses: [
-          expense(id: 'lolly', name: 'Lollipop', amount: 3000),
-          expense(id: 'nachos', name: 'Nachos', amount: 3500),
-        ],
-      ),
-    );
-    await tester.tapText('/receive');
-    await tester.type('10');
-    await tester.next();
-    await tester.tapText('Rahul');
-    await tester.tapText('General');
-    await tester.tapText('Lollipop');
-    await tester.tapText('Nachos');
-    expect(find.text('2nd · Nothing left for this'), findsOneWidget);
-    await tester.next();
-    expect(find.text('Which expenses is it for?'), findsOneWidget);
-    expect(find.textContaining('is used up before Nachos'), findsOneWidget);
-  });
-
-  testWidgets('changing the bill from the review asks for expenses again', (
-    tester,
-  ) async {
-    await pumpApp(tester, ledgerWith(expenses: [expense()]));
-    await tester.tapText('/receive');
-    await tester.type('600');
-    await tester.next();
-    await tester.tapText('Rahul');
-    await tester.tapText('General');
-    await tester.tapText('Dinner');
-    await tester.next();
-    expect(find.text('Look right?'), findsOneWidget);
-    await tester.tap(find.widgetWithText(ActionChip, 'in General'));
-    await tester.pumpAndSettle();
-    await tester.tapText('Goa trip');
-    expect(find.text('Which expenses is it for?'), findsOneWidget);
-    await tester.next();
-    expect(find.widgetWithText(ActionChip, 'toward the balance'), findsOne);
-  });
-
-  testWidgets('a bill lists payments toward its expenses', (tester) async {
-    await pumpApp(
-      tester,
-      ledgerWith(
-        expenses: [expense(id: 'hotel', name: 'Hotel', billId: 'goa')],
-        // Recorded in General, but toward Goa trip's hotel.
-        payments: [payment(amount: 60000, expenseId: 'hotel')],
-      ),
-    );
-    await tester.tapText('Goa trip');
-    expect(find.text('Rahul sent you'), findsOneWidget);
-    expect(find.textContaining('for Hotel'), findsOneWidget);
-  });
-
-  testWidgets('back from the expenses page keeps the ticks', (tester) async {
-    final store = await pumpApp(
-      tester,
-      ledgerWith(
-        expenses: [expense()],
-        payments: [payment(amount: 60000, expenseId: 'e1')],
-      ),
-    );
-    await tester.tapText('Rahul sent you');
-    await tester.tap(find.widgetWithText(ActionChip, 'from Rahul'));
-    await tester.pumpAndSettle();
-    await tester.tapText('Priya');
-    expect(find.text('Which expenses is it for?'), findsOneWidget);
-    await tester.tap(find.byType(BackButton));
-    await tester.pumpAndSettle();
-    await tester.tapText('Rahul');
-    await tester.next();
-    expect(find.widgetWithText(ActionChip, 'for Dinner'), findsOneWidget);
-    await tester.tapText('Change');
-    await tester.tapText('Cancel');
-    await tester.tapText('Save changes');
-    expect(store.ledger.payments.single.settles, {'e1': 60000});
-  });
-
-  group('backup to Google', () {
-    testWidgets('asks first, then notes it at the end once backed up', (
+    appTest('a plan can come first, with categories to start from', (
       tester,
     ) async {
+      final store = await pumpApp(tester);
+      await tester.tapText('Or plan this month first');
+      expect(find.text('Start with ₹9,000 a month?'), findsOneWidget);
+      await tester.tapText('Use this plan');
+      expect(store.ledger.categories.map((c) => c.name), [
+        'Food', 'Travel', 'Fun', 'Shopping', //
+      ]);
+      expect(headline('₹1,000 left for today'), findsOneWidget);
+    });
+  });
+
+  group('adding', () {
+    final planned = ledgerWith()
+        .withLimit(now, 'travel', 90000)
+        .withLimit(now, '', 90000);
+
+    appTest('the month answers before anything is saved', (tester) async {
+      final store = await pumpApp(tester, planned);
+      expect(headline('₹200 left for today'), findsOneWidget);
+      await tester.line('80 auto');
+      expect(headline('₹120 left for today'), findsOneWidget);
+      expect(find.text('Travel after this'), findsOneWidget);
+      expect(find.text('₹820 left'), findsOneWidget);
+      await tester.line('380 auto');
+      expect(headline('Today’s money is spent'), findsOneWidget);
+      expect(store.ledger.expenses, isEmpty);
+
+      await tester.tapText('Cancel');
+      expect(headline('₹200 left for today'), findsOneWidget);
+    });
+
+    appTest('the keyboard’s done button saves', (tester) async {
+      final store = await pumpApp(tester, planned);
+      await tester.line('80 auto');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(store.ledger.expenses.single.categoryId, 'travel');
+      expect(find.text('“Auto” added'), findsOneWidget);
+    });
+
+    appTest('each part can be corrected with a tap', (tester) async {
+      final store = await pumpApp(tester, planned);
+      await tester.line('300 auto with rahul');
+      await tester.tapText('Travel');
+      await tester.tapText('Rent');
+      await tester.tapText('With Rahul');
+      await tester.tapText('Priya');
+      await tester.tapText('With Rahul and Priya');
+      await tester.tapText('You paid');
+      await tester.tapText('Priya');
+      expect(find.text('Priya paid'), findsOneWidget);
+      await tester.tapText('Today');
+      await tester.tapText('Monday 21');
+      // Typing on doesn't undo what was picked.
+      await tester.line('330 auto ride with rahul');
+      await tester.tapText('Add expense');
+      final e = store.ledger.expenses.single;
+      expect((e.name, e.amount), ('Auto ride', 33000));
+      expect((e.categoryId, e.payerId), ('rent', 'priya'));
+      expect(e.parts.keys, [me, 'rahul', 'priya']);
+      expect(e.date, DateTime(2026, 12, 21, 14, 5));
+    });
+
+    appTest('a name read wrong can be typed again', (tester) async {
+      final store = await pumpApp(tester, planned);
+      await tester.line('80 xyz');
+      await tester.tapText('Xyz');
+      await tester.enterText(find.byType(TextField).last, 'Badminton');
+      await tester.pumpAndSettle();
+      await tester.tapText('Done');
+      await tester.tapText('Add expense');
+      expect(store.ledger.expenses.single.name, 'Badminton');
+    });
+
+    appTest('splits by item, and won’t save one that doesn’t add up', (
+      tester,
+    ) async {
+      final store = await pumpApp(tester, planned);
+      await tester.line('235 snacks with Rahul');
+      await tester.tapText('Split equally');
+      await tester.tapText('By item');
+      final fields = find.byType(TextField);
+      await tester.enterText(fields.at(fields.evaluate().length - 2), 'Tea');
+      await tester.enterText(fields.last, '100');
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilterChip, 'Rahul'));
+      await tester.pumpAndSettle();
+      await tester.tapText('Done');
+      expect(find.text('₹135 still to assign.'), findsOneWidget);
+      await tester.tapText('Finish the split');
+      await tester.tapText('Add item');
+      await tester.enterText(find.byType(TextField).last, '135');
+      await tester.pumpAndSettle();
+      // Lifts it clear of the keys for typing sums.
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      final you = find.widgetWithText(FilterChip, 'You').last;
+      await tester.ensureVisible(you);
+      await tester.tap(you);
+      await tester.pumpAndSettle();
+      await tester.tapText('Done');
+      await tester.tapText('Add expense');
+      final e = store.ledger.expenses.single;
+      expect(e.split, SplitMode.items);
+      expect(e.shares, {me: 13500, 'rahul': 10000});
+    });
+
+    appTest('splits by how many each had', (tester) async {
+      final store = await pumpApp(tester, planned);
+      await tester.line('400 pizza with Rahul');
+      await tester.tapText('Split equally');
+      for (var i = 0; i < 3; i++) {
+        await tester.tapTip('One more');
+      }
+      await tester.tapText('By quantity');
+      await tester.tapTip('One more for You');
+      await tester.tapText('Done');
+      await tester.tapText('Add expense');
+      final e = store.ledger.expenses.single;
+      expect((e.quantity, e.split), (4, SplitMode.quantity));
+      expect(e.shares, {me: 10000, 'rahul': 30000});
+    });
+
+    appTest('a friend paying you back, or a gift', (tester) async {
+      final store = await pumpApp(
+        tester,
+        ledgerWith(
+          expenses: [
+            on(20, 'Dinner', 600, people: ['rahul']),
+          ],
+        ),
+      );
+      await tester.line('Rahul paid me 200');
+      expect(find.text('Rahul owes you ₹300'), findsOneWidget);
+      expect(find.text('Rahul owes you ₹100'), findsOneWidget);
+      await tester.tapText('It’s a gift, not owed');
+      expect(find.text('Rahul gave you'), findsOneWidget);
+      await tester.tapText('It’s paying me back');
+      await tester.tapText('Record ₹200 received');
+      expect(store.ledger.balance('rahul'), 10000);
+      expect(store.ledger.incomes, isEmpty);
+    });
+
+    appTest('a payment can go toward one expense', (tester) async {
+      final store = await pumpApp(
+        tester,
+        ledgerWith(
+          expenses: [
+            on(20, 'Dinner', 600, people: ['rahul']),
+          ],
+        ),
+      );
+      await tester.line('got 200 from Rahul');
+      await tester.tapText('Toward the balance');
+      await tester.tapText('Dinner');
+      await tester.tapText('Done');
+      expect(find.text('For Dinner'), findsOneWidget);
+      await tester.tapText('Record ₹200 received');
+      expect(store.ledger.payments.single.settles, {'12-20-Dinner': 20000});
+    });
+
+    appTest('your usuals are one tap', (tester) async {
+      final store = await pumpApp(
+        tester,
+        ledgerWith(expenses: [on(21, 'Lunch', 150), on(22, 'Lunch', 160)]),
+      );
+      await tester.tapText('What did you spend?');
+      expect(find.text('Your usuals around now'), findsOneWidget);
+      await tester.tapText('Lunch');
+      await tester.tapText('Add expense');
+      expect(store.ledger.expenses.last.amount, 16000);
+      expect(store.ledger.expenses, hasLength(3));
+    });
+
+    appTest('a failed save keeps what was typed', (tester) async {
+      final storage = _FailingStorage();
+      final store = await pumpApp(tester, null, null, storage);
+      storage.failing = true;
+      await tester.line('80 auto');
+      await tester.tapText('Add expense');
+      expect(find.text('Couldn’t save. Please try again.'), findsOneWidget);
+      expect(store.ledger.expenses, isEmpty);
+      storage.failing = false;
+      await tester.tapText('Add expense');
+      expect(store.ledger.expenses, hasLength(1));
+    });
+  });
+
+  group('finding and changing', () {
+    appTest('words without an amount search, and a result opens', (
+      tester,
+    ) async {
+      final store = await pumpApp(
+        tester,
+        ledgerWith(
+          expenses: [
+            on(5, 'Dinner', 600, people: ['rahul']),
+            on(6, 'Dinner', 100),
+            on(7, 'Tea', 20),
+          ],
+        ),
+      );
+      await tester.line('dinner');
+      expect(find.text('2 matches, ₹400 your share'), findsOneWidget);
+      await tester.tapText('₹300');
+      expect(find.text('Edit expense'), findsOneWidget);
+      await tester.enterText(find.widgetWithText(TextField, 'Dinner'), 'Feast');
+      await tester.enterText(find.widgetWithText(TextField, '600'), '700-100');
+      await tester.pumpAndSettle();
+      await tester.tapText('Save changes');
+      expect(store.ledger.expense('12-5-Dinner')!.name, 'Feast');
+      expect(store.ledger.expense('12-5-Dinner')!.amount, 60000);
+      expect(find.text('1 match, ₹100 your share'), findsOneWidget);
+    });
+
+    appTest('deleting can be undone', (tester) async {
+      final store = await pumpApp(
+        tester,
+        ledgerWith(expenses: [on(22, 'Dinner', 600)]),
+      );
+      await tester.tapText('Dinner');
+      await tester.tapText('Delete this');
+      expect(store.ledger.expenses, isEmpty);
+      expect(
+        find.text('Nothing yet this month. Type what you spend below.'),
+        findsOneWidget,
+      );
+      await tester.tapText('Undo');
+      expect(store.ledger.expenses, hasLength(1));
+    });
+
+    appTest('only looking changes nothing, and asks nothing', (tester) async {
+      final store = await pumpApp(
+        tester,
+        ledgerWith(expenses: [on(22, 'Dinner', 600)]),
+      );
+      await tester.tapText('Dinner');
+      await tester.tapText('Done');
+      expect(find.text('Edit expense'), findsNothing);
+      expect(store.undoLabel, isNull);
+    });
+
+    appTest('leaving with changes asks first', (tester) async {
+      final store = await pumpApp(
+        tester,
+        ledgerWith(expenses: [on(22, 'Dinner', 600)]),
+      );
+      await tester.tapText('Dinner');
+      await tester.enterText(find.widgetWithText(TextField, '600'), '700');
+      await tester.pumpAndSettle();
+      await tester.tapText('Cancel');
+      await tester.tapText('Keep editing');
+      expect(find.text('Edit expense'), findsOneWidget);
+      await tester.tapText('Cancel');
+      await tester.tapText('Discard');
+      expect(find.text('Edit expense'), findsNothing);
+      expect(store.ledger.expenses.single.amount, 60000);
+    });
+
+    appTest('More undoes the last change', (tester) async {
+      final store = await pumpApp(tester, ledgerWith());
+      await tester.line('80 auto');
+      await tester.tapText('Add expense');
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pumpAndSettle();
+      await tester.more('Undo the last change');
+      expect(store.ledger.expenses, isEmpty);
+      expect(find.text('Undid: “Auto” added'), findsOneWidget);
+    });
+  });
+
+  group('Month', () {
+    final outing = [
+      on(19, 'Movie', 600, hour: 18, people: ['rahul', 'priya']),
+      on(
+        19,
+        'Dinner',
+        900,
+        hour: 20,
+        people: ['priya', 'rahul'],
+        payer: 'priya',
+      ),
+      on(19, 'Bus', 40, category: 'travel'),
+    ];
+
+    appTest('folds one evening out into one row', (tester) async {
+      await pumpApp(tester, ledgerWith(expenses: outing));
+      expect(
+        find.text('Saturday evening with Priya and Rahul'),
+        findsOneWidget,
+      );
+      expect(find.text('Movie, Dinner'), findsOneWidget);
+      expect(find.text('₹500'), findsOneWidget);
+      expect(find.widgetWithText(RecordRow, 'Movie'), findsNothing);
+      await tester.tapText('Saturday evening with Priya and Rahul');
+      await tester.reveal(find.widgetWithText(RecordRow, 'Movie'));
+      expect(find.text('₹900 in all, Priya paid'), findsOneWidget);
+    });
+
+    appTest('groups by category and by person', (tester) async {
+      final ledger =
+          ledgerWith(
+            expenses: [
+              ...outing,
+              on(3, 'Fees', 90000, category: 'fees'),
+            ],
+          ).put(
+            category: const Category(id: 'fees', name: 'Fees', counted: false),
+          );
+      await pumpApp(tester, ledger);
+      expect(headline('₹540 spent in December'), findsOneWidget);
+      await tester.tapText('Category');
+      expect(find.text('93% of the month'), findsOneWidget);
+      await tester.tapText('Travel');
+      expect(find.widgetWithText(RecordRow, 'Bus'), findsOneWidget);
+      await tester.reveal(find.text('Not counted in your spending'));
+      expect(find.widgetWithText(RecordRow, 'Fees'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(ChoiceChip, 'People'));
+      await tester.pumpAndSettle();
+      expect(find.text('Just you'), findsOneWidget);
+      expect(find.text('With Rahul'), findsOneWidget);
+    });
+
+    appTest('a day tapped shows what it took', (tester) async {
+      await pumpApp(tester, ledgerWith(expenses: outing));
+      await tester.tapDay(19);
+      expect(find.text('Saturday 19'), findsOneWidget);
+      expect(find.text('₹540 spent'), findsOneWidget);
+      expect(find.byType(RecordRow), findsNWidgets(3));
+      await tester.tapDay(18);
+      expect(find.text('Nothing recorded on this day.'), findsOneWidget);
+      await tester.tapTip('Back to the whole month');
+      expect(find.text('Moments'), findsOneWidget);
+    });
+
+    appTest('goes back to earlier months, as far as there are any', (
+      tester,
+    ) async {
+      await pumpApp(
+        tester,
+        ledgerWith(expenses: [on(5, 'Rent', 500, month: 11), ...outing]),
+      );
+      await tester.tapTip('Previous month');
+      expect(headline('₹500 spent in November'), findsOneWidget);
+      expect(find.widgetWithText(RecordRow, 'Rent'), findsOneWidget);
+      final back = find.ancestor(
+        of: find.byIcon(Icons.chevron_left),
+        matching: find.byType(IconButton),
+      );
+      expect(tester.widget<IconButton>(back).onPressed, isNull);
+      await tester.tapTip('Next month');
+      expect(headline('₹540 spent in December'), findsOneWidget);
+    });
+
+    appTest('money set aside for a day shrinks the others', (tester) async {
+      final store = await pumpApp(
+        tester,
+        ledgerWith().withLimit(now, '', 180000),
+      );
+      expect(headline('₹200 left for today'), findsOneWidget);
+      await tester.tapDay(31);
+      for (var i = 0; i < 9; i++) {
+        // Quicker than each save, as thumbs are.
+        await tester.tap(find.byIcon(Icons.add));
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('₹900 set aside'), findsOneWidget);
+      expect(headline('₹100 left for today'), findsOneWidget);
+      expect(store.ledger.aside(DateTime(2026, 12, 31))!.amount, 90000);
+
+      await tester.tapText('₹900 set aside');
+      await tester.enterText(find.byType(TextField).last, 'New Year’s Eve');
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Set aside'));
+      await tester.pumpAndSettle();
+      expect(find.text('₹900 set aside for New Year’s Eve'), findsOneWidget);
+      await tester.tapText('Plan');
+      await tester.reveal(find.text('New Year’s Eve'));
+
+      // The taps on plus undo as one.
+      await store.undo();
+      await store.undo();
+      expect(store.ledger.asides, isEmpty);
+    });
+
+    List<Expense> trip() => [
+      on(12, 'Bus', 300, hour: 7, people: ['rahul', 'priya']),
+      on(12, 'Hostel', 900, people: ['rahul', 'priya']),
+      on(13, 'Scooter', 600, people: ['rahul', 'priya']),
+      on(13, 'Lunch', 300, hour: 14, people: ['rahul', 'priya']),
+    ];
+
+    appTest('offers to keep a trip together', (tester) async {
+      final store = await pumpApp(tester, ledgerWith(expenses: trip()));
+      expect(find.text('These 4 look like one trip'), findsOneWidget);
+      // A name that is taken can't be used twice.
+      await tester.enterText(find.byType(TextField), 'goa trip');
+      await tester.pumpAndSettle();
+      expect(
+        find.text('You already have a group called “goa trip”.'),
+        findsOneWidget,
+      );
+      await tester.enterText(find.byType(TextField), 'Pondy');
+      await tester.pumpAndSettle();
+      await tester.tapText('Keep together');
+      final group = store.ledger.bills.last;
+      expect(group.name, 'Pondy');
+      expect(store.ledger.expenses.every((e) => e.billId == group.id), isTrue);
+      expect(find.text('These 4 look like one trip'), findsNothing);
+      expect(find.text('4 expenses with Rahul and Priya'), findsOneWidget);
+    });
+
+    appTest('doesn’t offer again once told it wasn’t one', (tester) async {
+      final store = await pumpApp(tester, ledgerWith(expenses: trip()));
+      await tester.tapText('Not a trip');
+      expect(find.text('These 4 look like one trip'), findsNothing);
+      expect(store.ledger.expenses.every((e) => e.loose), isTrue);
+    });
+
+    appTest('screen readers can step through the days', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await pumpApp(tester, ledgerWith(expenses: outing));
+      final bars = find.bySemanticsLabel('Look at a day');
+      expect(
+        tester.getSemantics(bars),
+        isSemantics(
+          isSlider: true,
+          value: 'Wednesday 23 December, ₹0 spent',
+          hasIncreaseAction: true,
+          hasDecreaseAction: true,
+        ),
+      );
+      semantics.dispose();
+    });
+  });
+
+  group('Plan', () {
+    final ledger = ledgerWith(
+      expenses: [on(3, 'Bus', 1200, category: 'travel')],
+    ).withLimit(now, 'travel', 100000).withLimit(now, '', 200000);
+
+    appTest('starts from what you usually spend', (tester) async {
+      final store = await pumpApp(
+        tester,
+        ledgerWith(
+          expenses: [
+            on(3, 'Bus', 840, month: 11, category: 'travel'),
+            on(4, 'Haircut', 200, month: 11),
+          ],
+        ),
+      );
+      await tester.tapText('Plan');
+      await tester.tapText('Plan this month');
+      expect(find.text('Start with ₹1,100 a month?'), findsOneWidget);
+      expect(find.textContaining('you spent in November'), findsOneWidget);
+      await tester.tapText('₹900');
+      await tester.enterText(find.byType(TextField), '1500');
+      await tester.pumpAndSettle();
+      await tester.tapText('Done');
+      expect(find.text('Start with ₹1,700 a month?'), findsOneWidget);
+      await tester.tapText('Use this plan');
+      expect(store.ledger.limitsFor(now), {'travel': 150000, '': 20000});
+      expect(find.text('₹1,700 for December'), findsOneWidget);
+    });
+
+    appTest('covers a category that went over from one with room', (
+      tester,
+    ) async {
+      final store = await pumpApp(tester, ledger);
+      await tester.tapText('Plan');
+      expect(find.text('Travel went ₹200 over'), findsOneWidget);
+      await tester.tapText('Move ₹200 from Everything else');
+      expect(store.ledger.limitsFor(now), {'travel': 120000, '': 180000});
+      expect(find.text('Travel went ₹200 over'), findsNothing);
+      // Next month goes back to the plan.
+      expect(store.ledger.limitsFor(DateTime(2027)), {
+        'travel': 100000,
+        '': 200000,
+      });
+    });
+
+    appTest('a limit can be changed, or taken out', (tester) async {
+      final store = await pumpApp(tester, ledger);
+      await tester.tapText('Plan');
+      await tester.tapText('Everything else');
+      final slider = find.byType(Slider);
+      await tester.reveal(slider);
+      await tester.drag(slider, const Offset(400, 0));
+      await tester.pumpAndSettle();
+      expect(store.ledger.limitsFor(now)![''], 500000);
+      await tester.tapText('Everything else');
+      await tester.tapText('Travel');
+      await tester.tapText('Take out of the plan');
+      expect(store.ledger.limitsFor(now), {'': 500000});
+    });
+
+    appTest('a category can be added to it', (tester) async {
+      final store = await pumpApp(tester, ledger);
+      await tester.tapText('Plan');
+      await tester.tapText('Add a category to the plan');
+      expect(find.text('Rent'), findsOneWidget);
+      expect(find.widgetWithText(ListTile, 'Travel'), findsNothing);
+      await tester.enterText(find.byType(TextField), 'Gym');
+      await tester.pumpAndSettle();
+      await tester.tapText('New category “Gym”');
+      await tester.enterText(find.byType(TextField), '800');
+      await tester.pumpAndSettle();
+      await tester.tapText('Done');
+      final gym = store.ledger.categories.last;
+      expect(gym.name, 'Gym');
+      expect(store.ledger.limitsFor(now)![gym.id], 80000);
+    });
+
+    appTest('shows what came in', (tester) async {
+      await pumpApp(
+        tester,
+        ledger.put(
+          income: Income(id: 'i', from: 'Mom', amount: 500000, date: now),
+        ),
+      );
+      await tester.tapText('Plan');
+      await tester.reveal(find.text('Mom gave you'));
+      expect(find.text('₹5,000 came in'), findsOneWidget);
+    });
+  });
+
+  group('People', () {
+    final ledger = ledgerWith(
+      expenses: [
+        on(5, 'Movie', 600, people: ['rahul']),
+        on(6, 'Hostel', 400, people: ['rahul'], bill: 'goa'),
+        on(7, 'Dinner', 200, people: ['priya'], payer: 'priya'),
+      ],
+    );
+
+    appTest('says where you stand in one sentence', (tester) async {
+      await pumpApp(tester, ledger);
+      await tester.tapText('People');
+      expect(
+        find.text('₹500 is coming back to you, and you owe ₹100'),
+        findsOneWidget,
+      );
+    });
+
+    appTest('settles up in a tap, in every group', (tester) async {
+      final store = await pumpApp(tester, ledger);
+      await tester.tapText('People');
+      await tester.tapText('Rahul');
+      expect(find.text('Rahul owes you ₹500'), findsOneWidget);
+      await tester.tapText('They paid me ₹500');
+      expect(find.text('You and Rahul are settled up'), findsOneWidget);
+      expect(store.ledger.balance('rahul', billId: 'goa'), 0);
+      expect(store.ledger.balance('rahul', billId: generalBill), 0);
+      await tester.tapText('Undo');
+      expect(find.text('Rahul owes you ₹500'), findsOneWidget);
+    });
+
+    appTest('a different amount starts the line for you', (tester) async {
+      final store = await pumpApp(tester, ledger);
+      await tester.tapText('People');
+      await tester.tapText('Priya');
+      expect(find.text('I paid ₹100'), findsOneWidget);
+      await tester.tapText('A different amount');
+      await tester.line('Paid Priya 60');
+      await tester.tapText('Record ₹60 sent');
+      expect(store.ledger.balance('priya'), -4000);
+    });
+
+    appTest('copies a reminder that adds up', (tester) async {
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied = (call.arguments as Map)['text'] as String;
+          }
+          return null;
+        },
+      );
+      await pumpApp(tester, ledger);
+      await tester.tapText('People');
+      await tester.tapText('Rahul');
+      await tester.tapText('Copy this reminder');
+      expect(
+        copied,
+        'Hi Rahul! Here’s what’s still open between us: Movie ₹300 and '
+        'Hostel ₹200. That’s ₹500 in all. No rush!',
+      );
+      expect(find.text('Reminder copied'), findsOneWidget);
+    });
+
+    appTest('friends can be added, renamed and removed', (tester) async {
+      final store = await pumpApp(tester, ledger);
+      await tester.tapText('People');
+      await tester.tapText('Add a friend');
+      await tester.enterText(find.byType(TextField), 'rahul');
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Add friend'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('You already have a friend called “rahul”.'),
+        findsOneWidget,
+      );
+      await tester.enterText(find.byType(TextField), 'Kabir');
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Add friend'));
+      await tester.pumpAndSettle();
+      await tester.tapText('Kabir');
+      await tester.tapTip('Show menu');
+      await tester.tapText('Rename');
+      await tester.enterText(find.byType(TextField), 'Kabir S');
+      await tester.pumpAndSettle();
+      await tester.tapText('Save name');
+      expect(find.text('You and Kabir S are settled up'), findsOneWidget);
+      await tester.tapTip('Show menu');
+      await tester.tapText('Remove friend');
+      expect(store.ledger.friends.map((f) => f.name), ['Rahul', 'Priya']);
+      expect(find.text('Add a friend'), findsOneWidget);
+    });
+
+    appTest('someone in an expense can’t be removed', (tester) async {
+      final store = await pumpApp(tester, ledger);
+      await tester.tapText('People');
+      await tester.tapText('Rahul');
+      await tester.tapTip('Show menu');
+      await tester.tapText('Remove friend');
+      expect(find.textContaining('can’t be removed'), findsOneWidget);
+      expect(store.ledger.friends, hasLength(2));
+    });
+  });
+
+  group('More', () {
+    appTest('a group takes expenses, and gives them up with it', (
+      tester,
+    ) async {
+      final store = await pumpApp(tester, ledgerWith());
+      await tester.more('Groups and trips');
+      await tester.tapText('New group');
+      await tester.enterText(find.byType(TextField), 'Flat');
+      await tester.pumpAndSettle();
+      await tester.tapText('Create group');
+      // Straight to it, ready for its first expense.
+      await tester.tapText('Add to this group');
+      await tester.enterText(find.byType(TextField), '900 gas with Rahul');
+      await tester.pumpAndSettle();
+      expect(find.text('In Flat'), findsOneWidget);
+      await tester.tapText('Add expense');
+      expect(find.text('₹900 spent on 1 expense.'), findsOneWidget);
+      await tester.tapTip('Show menu');
+      await tester.tapText('Delete group');
+      expect(store.ledger.expenses, isEmpty);
+      expect(find.text('Goa trip'), findsOneWidget);
+      await tester.tapText('Undo');
+      expect(store.ledger.expenses, hasLength(1));
+      expect(find.text('Flat'), findsOneWidget);
+    });
+
+    appTest('categories can be added, edited and deleted', (tester) async {
+      final store = await pumpApp(
+        tester,
+        ledgerWith(expenses: [on(3, 'Bus', 100, category: 'travel')]),
+      );
+      await tester.more('Categories');
+      await tester.tapText('New category');
+      await tester.enterText(find.byType(TextField), 'Fees');
+      await tester.pumpAndSettle();
+      await tester.tapText('No, leave it out');
+      await tester.tapText('Add category');
+      expect(store.ledger.categories.last.counted, isFalse);
+      await tester.tapText('Travel');
+      expect(find.text('₹100 on Travel in December.'), findsOneWidget);
+      await tester.tapTip('Show menu');
+      await tester.tapText('Delete category');
+      expect(store.ledger.expenses.single.categoryId, isNull);
+      expect(find.text('New category'), findsOneWidget);
+    });
+
+    appTest('backs up to Google, and says how it went', (tester) async {
       final account = FakeAccount();
-      await pumpApp(tester, ledgerWith(), account);
-      final spending = tester.getTopLeft(find.text('Spending')).dy;
-      expect(
-        tester.getTopLeft(find.text('Back up to Google')).dy,
-        lessThan(spending),
+      final store = await pumpApp(
+        tester,
+        ledgerWith(expenses: [on(3, 'Bus', 100)]),
+        account,
       );
-
-      await tester.tapText('Back up to Google');
-      expect(account.state, SyncState.synced);
-      await tester.reveal(find.text('Backed up to Google'));
-      expect(find.text('aditya@example.com'), findsOneWidget);
-      expect(
-        tester.getTopLeft(find.text('Backed up to Google')).dy,
-        greaterThan(tester.getTopLeft(find.text('Recent')).dy),
-      );
-    });
-
-    testWidgets('says why signing in failed', (tester) async {
-      final account = FakeAccount()
-        ..failure = const SignInFailure('Couldn’t sign in.');
-      await pumpApp(tester, ledgerWith(), account);
-      await tester.tapText('Back up to Google');
+      account.failure = const SignInFailure('Couldn’t sign in.');
+      await tester.more('Back up to Google');
+      Navigator.of(tester.element(find.text('Export'))).pop();
+      await tester.pumpAndSettle();
       expect(find.text('Couldn’t sign in.'), findsOneWidget);
+      account.failure = null;
+      await tester.more('Back up to Google');
+      expect(find.text('someone@example.com'), findsOneWidget);
+      await tester.tapText('Backed up to Google');
+      await tester.tapText('Sign out');
       expect(account.state, SyncState.signedOut);
+      expect(store.ledger.expenses, hasLength(1));
     });
 
-    testWidgets('a fresh install offers to restore', (tester) async {
+    appTest('a failed backup is flagged, and can be tried again', (
+      tester,
+    ) async {
+      final account = FakeAccount()..state = SyncState.failed;
+      await pumpApp(tester, ledgerWith(), account);
+      expect(find.byTooltip('More. Backup needs a look'), findsOneWidget);
+      await tester.more('Couldn’t back up');
+      expect(account.state, SyncState.synced);
+    });
+
+    appTest('a fresh install offers to restore', (tester) async {
       final account = FakeAccount();
       await pumpApp(tester, null, account);
       await tester.tapText('Restore from Google');
@@ -1253,153 +867,130 @@ void main() {
       expect(find.text('Restore from Google'), findsNothing);
     });
 
-    testWidgets('signing out keeps every record', (tester) async {
-      final account = FakeAccount()..state = SyncState.synced;
-      final store = await pumpApp(
-        tester,
-        ledgerWith(expenses: [expense()]),
-        account,
-      );
-      await tester.tapText('Backed up to Google');
-      await tester.tapText('Sign out');
-      expect(account.state, SyncState.signedOut);
-      expect(store.ledger.expenses, hasLength(1));
-      // The invitation to back up is back at the top.
-      await tester.fling(
-        find.byType(CustomScrollView),
-        const Offset(0, 3000),
-        3000,
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Back up to Google'), findsOneWidget);
-    });
-
-    testWidgets('a failed sync can be tried again', (tester) async {
-      final account = FakeAccount()..state = SyncState.failed;
-      await pumpApp(tester, ledgerWith(), account);
-      expect(find.textContaining('safe on this phone'), findsOneWidget);
-      await tester.tapText('Couldn’t back up');
-      expect(account.state, SyncState.synced);
-    });
-
-    testWidgets('without Firebase there is no backup row', (tester) async {
+    appTest('without Firebase there is no backup row', (tester) async {
       await pumpApp(tester, ledgerWith());
+      await tester.tap(find.byIcon(Icons.menu));
+      await tester.pumpAndSettle();
+      expect(find.text('Export'), findsOneWidget);
       expect(find.text('Back up to Google'), findsNothing);
-      expect(find.text('Backup'), findsNothing);
     });
   });
 
-  testWidgets('/income records money nobody owes back', (tester) async {
-    final store = await pumpApp(tester, ledgerWith());
-    await tester.tap(find.byType(TextField));
-    await tester.enterText(find.byType(TextField), 'income');
-    await tester.testTextInput.receiveAction(TextInputAction.go);
-    await tester.pumpAndSettle();
-    expect(find.text('How much did you get?'), findsOneWidget);
-    await tester.type('1,00,000');
-    await tester.next();
-    await tester.type('Mom');
-    await tester.tapText('From “Mom”');
-    await tester.type('College fees');
-    await tester.next();
-    expect(find.text('Mom gave you'), findsOneWidget);
-    await tester.tapText('Record ₹1,00,000');
-    expect(store.ledger.incomes.single.note, 'College fees');
-    expect(find.text('You’re all settled up.'), findsOneWidget);
-    await tester.reveal(find.text('Mom gave you'));
-    expect(find.text('Mom gave you'), findsOneWidget);
+  appTest('an unreadable save shows an error and can retry', (tester) async {
+    final storage = MemoryStorage('{broken');
+    await pumpApp(tester, null, null, storage);
+    expect(find.text('Your records couldn’t be opened'), findsOneWidget);
+    storage.json = jsonEncode(ledgerWith().toJson());
+    await tester.tapText('Try again');
+    expect(find.text('What did you spend?'), findsOneWidget);
   });
 
-  testWidgets('college fees paid with money from home don’t swamp spending', (
-    tester,
-  ) async {
-    final now = DateTime.now();
-    final thisMonth = DateTime(now.year, now.month);
-    await pumpApp(
-      tester,
-      ledgerWith(
-            expenses: [
-              expense(
-                name: 'Groceries',
-                amount: 200000,
-                parts: {me: 1},
-                date: thisMonth,
-              ),
-              expense(
-                id: 'e2',
-                name: 'Semester fees',
-                amount: 10000000,
-                parts: {me: 1},
-                categoryId: 'fees',
-                date: thisMonth,
-              ),
-            ],
-          )
-          .put(
-            category: const Category(id: 'fees', name: 'Fees', counted: false),
-          )
-          .put(
-            income: Income(
-              id: 'i1',
-              from: 'Mom',
-              amount: 10000000,
-              date: thisMonth,
-              note: 'College fees',
-            ),
-          ),
-    );
-    await tester.tapText('Spent in ${monthName(now)}');
-    expect(
-      find.text('You’ve spent ₹2,000 so far in ${monthName(now)}.'),
-      findsOneWidget,
-    );
-    expect(find.text('₹1,00,000 came in'), findsOneWidget);
-    expect(find.text('Plus ₹1,00,000 not counted'), findsOneWidget);
-    await tester.reveal(find.text('Not counted in spending'));
-    await tester.reveal(find.text('Semester fees'));
-    expect(find.text('Semester fees'), findsOneWidget);
-    await tester.reveal(find.text('Money in'));
-    await tester.reveal(find.text('Mom gave you'));
-    expect(find.textContaining('College fees'), findsWidgets);
-  });
-
-  testWidgets('home lists categories, each with its own page', (tester) async {
-    final store = await pumpApp(
-      tester,
-      ledgerWith(expenses: [expense(categoryId: 'travel')]),
-    );
-    await tester.reveal(find.text('Categories'));
-    await tester.tapText('Travel');
-    expect(find.textContaining('in all, 1 expense'), findsOneWidget);
-    expect(find.text('Dinner'), findsOneWidget);
-
-    // Adding from here fills in the category.
-    await tester.tapText('Add expense');
-    await tester.type('Train');
-    await tester.next();
-    expect(find.text('Which group is it part of?'), findsOneWidget);
-    expect(find.widgetWithText(ActionChip, 'Travel'), findsOneWidget);
-    await tester.next();
-    await tester.type('300');
-    await tester.next();
-    await tester.next();
-    await tester.next();
-    await tester.tapText('Add expense');
-    expect(store.ledger.expenses.last.categoryId, 'travel');
-  });
-
-  testWidgets('/categories opens every category', (tester) async {
+  appTest('back goes to Month before it leaves', (tester) async {
     await pumpApp(tester, ledgerWith());
-    await tester.tap(find.byType(TextField));
-    await tester.enterText(find.byType(TextField), 'categories');
-    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.tapText('People');
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.text('Your categories'), findsOneWidget);
-    expect(find.text('Rent'), findsOneWidget);
+    expect(find.byType(DayBars).hitTestable(), findsOneWidget);
+  });
+
+  group('fits', () {
+    final ledger =
+        ledgerWith(
+              expenses: [
+                on(
+                  5,
+                  'A long name for an expense that goes on',
+                  123456,
+                  people: ['rahul'],
+                ),
+                on(
+                  6,
+                  'Tea',
+                  20,
+                  people: ['priya'],
+                  payer: 'priya',
+                  bill: 'goa',
+                ),
+                on(7, 'Bus', 90000, category: 'travel'),
+              ],
+            )
+            .withLimit(now, 'travel', 100000)
+            .withLimit(now, '', 90000000)
+            .setAside(
+              DateTime(2026, 12, 30),
+              100000,
+              note: 'A birthday with a long name',
+            );
+
+    Future<void> tour(WidgetTester tester) async {
+      await pumpApp(tester, ledger);
+      for (final lens in ['Category', 'People', 'Moments']) {
+        await tester.reveal(find.text(lens));
+        await tester.tap(find.text(lens).hitTestable().first);
+        await tester.pumpAndSettle();
+      }
+      await tester.line('900 snacks with Rahul and Priya');
+      await tester.tapText('Split equally');
+      await tester.tapText('By amount');
+      await tester.tapText('Done');
+      expect(tester.takeException(), isNull);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.tapText('Discard');
+      await tester.tap(find.text('Plan'));
+      await tester.pumpAndSettle();
+      await tester.tapText('Travel');
+      await tester.tap(find.text('People').last);
+      await tester.pumpAndSettle();
+      await tester.tapText('Rahul');
+      await tester.reveal(find.text('How it adds up'));
+      expect(tester.takeException(), isNull);
+    }
+
+    for (final (name, size, scale) in [
+      ('a small phone at twice the text size', const Size(320, 568), 2.0),
+      ('a phone on its side', const Size(700, 340), 1.0),
+      ('a tablet', const Size(1000, 1300), 1.0),
+    ]) {
+      appTest(name, (tester) async {
+        tester.view
+          ..physicalSize = size
+          ..devicePixelRatio = 1;
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await tour(tester);
+      });
+    }
+
+    appTest('the line above an open keyboard', (tester) async {
+      tester.view
+        ..physicalSize = const Size(700, 340)
+        ..devicePixelRatio = 1
+        ..viewInsets = const FakeViewPadding(bottom: 200);
+      addTearDown(tester.view.reset);
+      await pumpApp(tester, ledger);
+      await tester.tap(find.text('What did you spend?'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '900 snacks with Rahul');
+      await tester.pumpAndSettle();
+      expect(find.text('Add expense').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   });
 }
 
-/// An account that signs in at once, as aditya@example.com.
+/// Refuses to write while [failing].
+class _FailingStorage extends MemoryStorage {
+  bool failing = false;
+
+  @override
+  Future<void> write(String json) async {
+    if (failing) throw StateError('disk full');
+    await super.write(json);
+  }
+}
+
 class FakeAccount extends Account {
   @override
   SyncState state = SyncState.signedOut;
@@ -1409,7 +1000,7 @@ class FakeAccount extends Account {
 
   @override
   String? get email =>
-      state == SyncState.signedOut ? null : 'aditya@example.com';
+      state == SyncState.signedOut ? null : 'someone@example.com';
 
   @override
   Future<bool> signIn() async {

@@ -2,8 +2,8 @@ import 'dart:convert';
 
 import 'ledger.dart';
 
-/// The whole ledger as JSON, in the format the app saves. `/import` reads it
-/// back, so it doubles as a backup file.
+/// The whole ledger as JSON, in the format the app saves. Importing it
+/// brings it all back, so it doubles as a backup file.
 String exportJson(Ledger ledger) =>
     const JsonEncoder.withIndent('  ').convert(ledger.toJson());
 

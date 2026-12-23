@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 
 import '../data/ledger.dart';
@@ -6,6 +7,9 @@ import '../data/spending.dart';
 import '../data/store.dart';
 import '../flows/flows.dart';
 import '../theme.dart';
+import 'compose_screen.dart';
+import 'rows.dart';
+import 'sheets.dart';
 import 'widgets.dart';
 
 /// One category: what it cost you, its expenses, and editing or deleting it.
@@ -19,8 +23,6 @@ class CategoryScreen extends StatelessWidget {
   final String categoryId;
 
   Future<void> _delete(BuildContext context, Category category) async {
-    final messenger = ScaffoldMessenger.of(context);
-    Navigator.of(context).pop();
     final count = store.ledger.expenses
         .where((e) => e.categoryId == category.id)
         .length;
@@ -31,8 +33,13 @@ class CategoryScreen extends StatelessWidget {
         '“${category.name}” deleted. Its $count expenses now have no '
             'category.',
     };
-    await store.save(store.ledger.removeCategory(category.id), message);
-    showUndo(messenger, store, message);
+    // The screen closes itself once the category is gone.
+    await saveChange(
+      context,
+      store,
+      store.ledger.removeCategory(category.id),
+      message,
+    );
   }
 
   @override
@@ -41,10 +48,10 @@ class CategoryScreen extends StatelessWidget {
     find: (ledger) => ledger.category(categoryId),
     builder: (context, ledger, category) {
       final theme = Theme.of(context);
-      final expenses = ledger.expenses
-          .where((e) => e.categoryId == category.id)
-          .toList();
-      final now = DateTime.now();
+      final expenses =
+          ledger.expenses.where((e) => e.categoryId == category.id).toList()
+            ..sort((a, b) => b.date.compareTo(a.date));
+      final now = clock.now();
       int share(Iterable<Expense> list) =>
           list.fold(0, (sum, e) => sum + (e.shares[me] ?? 0));
       final thisMonth = share(
@@ -63,7 +70,7 @@ class CategoryScreen extends StatelessWidget {
               onSelected: (action) => action(),
               itemBuilder: (context) => [
                 PopupMenuItem(
-                  value: () => startFlow(
+                  value: () => showFlow(
                     context,
                     store,
                     CategoryFlow(ledger, existing: category),
@@ -105,20 +112,17 @@ class CategoryScreen extends StatelessWidget {
                           '${rupees(share(expenses))} in all, $n expenses',
                       },
                       if (!category.counted) 'not counted in your spending',
-                    ].join(' · '),
+                    ].join(', '),
                     style: muted,
                   ),
                 ),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   child: FilledButton.icon(
-                    onPressed: () => startFlow(
-                      context,
-                      store,
-                      ExpenseFlow(ledger, categoryId: category.id),
-                    ),
+                    onPressed: () =>
+                        openComposer(context, store, categoryId: category.id),
                     icon: const Icon(Icons.add),
-                    label: const Text('Add expense'),
+                    label: Text('Add to ${category.name}'),
                   ),
                 ),
                 const SectionHeader('Expenses'),
@@ -129,7 +133,11 @@ class CategoryScreen extends StatelessWidget {
                   ),
               ],
             ),
-            ActivityList(store: store, expenses: expenses, payments: const []),
+            SliverList.builder(
+              itemCount: expenses.length,
+              itemBuilder: (context, i) =>
+                  RecordRow(store: store, record: expenses[i]),
+            ),
             const SliverPadding(padding: EdgeInsets.only(bottom: 24)),
           ],
         ),

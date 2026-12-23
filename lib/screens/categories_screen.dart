@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../data/store.dart';
 import '../flows/flows.dart';
+import '../theme.dart';
 import 'category_screen.dart';
+import 'rows.dart';
+import 'sheets.dart';
 import 'widgets.dart';
 
 /// Every category, each opening its own page.
@@ -42,7 +45,7 @@ class CategoriesScreen extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 20),
               child: FilledButton.icon(
                 onPressed: () =>
-                    startFlow(context, store, CategoryFlow(store.ledger)),
+                    showFlow(context, store, CategoryFlow(store.ledger)),
                 icon: const Icon(Icons.add),
                 label: const Text('New category'),
               ),
@@ -51,19 +54,20 @@ class CategoriesScreen extends StatelessWidget {
             if (categories.isEmpty)
               const EmptyNote('None yet. Food, Rent and Travel are a start.'),
             for (final category in categories)
-              ListTile(
-                leading: const IconBadge(Icons.sell_outlined),
-                title: Text(category.name),
-                subtitle: Text(
-                  [
-                    switch (counts[category.id] ?? 0) {
-                      0 => 'No expenses yet',
-                      1 => '1 expense',
-                      final n => '$n expenses',
-                    },
-                    if (!category.counted) 'not counted in spending',
-                  ].join(' · '),
+              EntryRow(
+                badge: ColorBadge(
+                  categoryIcon(ledger, category.id),
+                  categoryColor(ledger, category.id),
                 ),
+                title: category.name,
+                about: [
+                  switch (counts[category.id] ?? 0) {
+                    0 => 'No expenses yet',
+                    1 => '1 expense',
+                    final n => '$n expenses',
+                  },
+                  if (!category.counted) 'not counted in spending',
+                ].join(', '),
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
                     builder: (_) =>

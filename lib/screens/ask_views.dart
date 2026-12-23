@@ -586,8 +586,8 @@ class _SettleViewState extends State<_SettleView> with _Filtering {
       onSubmitted: _submit,
       status: expenses.isEmpty ? null : _status(theme),
       empty:
-          'Nothing is open with them in this group. Continue to put it '
-          'toward the overall balance.',
+          'Nothing is open with them in this group. It goes toward your '
+          'overall balance.',
       tile: (c) {
         final part = settles[c.id];
         final left = open[c.id]!;
@@ -633,7 +633,7 @@ class _SettleViewState extends State<_SettleView> with _Filtering {
   };
 
   /// Where the money goes: "₹1.50 left over goes toward the overall
-  /// balance". A problem shows above Continue instead, where it can't
+  /// balance". A problem shows above Done instead, where it can't
   /// scroll away.
   Widget? _status(ThemeData theme) {
     if (ask.problem != null) return null;

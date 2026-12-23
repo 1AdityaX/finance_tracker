@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -16,7 +17,7 @@ Future<bool> saveTextFile(String name, String mime, String text) async =>
     }) ??
     false;
 
-/// Saves every record to a file: JSON that `/import` reads back, or CSV for
+/// Saves every record to a file: JSON that Import reads back, or CSV for
 /// a spreadsheet.
 class ExportScreen extends StatefulWidget {
   const ExportScreen({
@@ -37,7 +38,7 @@ class _ExportScreenState extends State<ExportScreen> {
   Future<void> _export({required bool csv}) async {
     final messenger = ScaffoldMessenger.of(context);
     final ledger = widget.store.ledger;
-    final name = exportFileName(DateTime.now(), csv ? 'csv' : 'json');
+    final name = exportFileName(clock.now(), csv ? 'csv' : 'json');
     setState(() => _busy = true);
     String message;
     try {
@@ -96,7 +97,7 @@ class _ExportScreenState extends State<ExportScreen> {
             title: const Text('Between file (JSON)'),
             subtitle: const Text(
               'Everything, including friends, groups and categories. '
-              'Bring it back with /import.',
+              'Bring it back with Import a file.',
             ),
             enabled: !_busy,
             onTap: () => _export(csv: false),

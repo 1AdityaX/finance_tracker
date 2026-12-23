@@ -54,6 +54,7 @@ class BackupTile extends StatelessWidget {
     final signOut = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: const Text('Backed up to Google'),
         content: Text(
           'Signed in as ${account.email}. Every change is copied to your '

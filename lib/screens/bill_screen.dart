@@ -5,6 +5,9 @@ import '../data/money.dart';
 import '../data/store.dart';
 import '../flows/flows.dart';
 import '../theme.dart';
+import 'compose_screen.dart';
+import 'rows.dart';
+import 'sheets.dart';
 import 'widgets.dart';
 
 class BillScreen extends StatelessWidget {
@@ -13,15 +16,13 @@ class BillScreen extends StatelessWidget {
   final String billId;
 
   Future<void> _delete(BuildContext context, Bill bill, int expenses) async {
-    final messenger = ScaffoldMessenger.of(context);
-    Navigator.of(context).pop();
     final message = switch (expenses) {
       0 => '“${bill.name}” deleted',
       1 => '“${bill.name}” and its expense deleted',
       _ => '“${bill.name}” and its $expenses expenses deleted',
     };
-    await store.save(store.ledger.removeBill(bill.id), message);
-    showUndo(messenger, store, message);
+    // The screen closes itself once the group is gone.
+    await saveChange(context, store, store.ledger.removeBill(bill.id), message);
   }
 
   @override
@@ -46,6 +47,10 @@ class BillScreen extends StatelessWidget {
           if (inBill[friend.id] case final balance? when balance != 0)
             (friend: friend, balance: balance),
       ];
+      final records = <(DateTime, Object)>[
+        for (final e in expenses) (e.date, e),
+        for (final p in payments) (p.date, p),
+      ]..sort((a, b) => b.$1.compareTo(a.$1));
       return Scaffold(
         appBar: AppBar(
           title: Text(bill.name),
@@ -55,7 +60,7 @@ class BillScreen extends StatelessWidget {
                 onSelected: (action) => action(),
                 itemBuilder: (context) => [
                   PopupMenuItem(
-                    value: () => startFlow(
+                    value: () => showFlow(
                       context,
                       store,
                       BillFlow(ledger, existing: bill),
@@ -98,36 +103,37 @@ class BillScreen extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   child: FilledButton.icon(
-                    onPressed: () => startFlow(
-                      context,
-                      store,
-                      ExpenseFlow(ledger, billId: bill.id),
-                    ),
+                    onPressed: () =>
+                        openComposer(context, store, billId: bill.id),
                     icon: const Icon(Icons.add),
-                    label: const Text('Add expense'),
+                    label: const Text('Add to this group'),
                   ),
                 ),
                 if (balances.isNotEmpty) ...[
                   const SectionHeader('Balances'),
                   for (final b in balances)
-                    ListTile(
-                      leading: Avatar(b.friend.name),
-                      title: Text(b.friend.name),
-                      subtitle: BalanceText(b.balance),
+                    EntryRow(
+                      title: b.friend.name,
+                      about: b.balance > 0 ? 'Owes you' : 'You owe',
+                      amount: rupees(b.balance.abs()),
+                      sign: b.balance.sign,
                     ),
                 ],
-                const SectionHeader('Activity'),
+                const SectionHeader('Everything in it'),
                 if (expenses.isEmpty && payments.isEmpty)
                   const EmptyNote(
                     'Expenses you add to this group show up here.',
                   ),
               ],
             ),
-            ActivityList(
-              store: store,
-              expenses: expenses,
-              payments: payments,
-              showBill: false,
+            SliverList.builder(
+              itemCount: records.length,
+              itemBuilder: (context, i) => RecordRow(
+                store: store,
+                record: records[i].$2,
+                view: RowView.whole,
+                showGroup: false,
+              ),
             ),
             const SliverPadding(padding: EdgeInsets.only(bottom: 24)),
           ],

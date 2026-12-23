@@ -131,6 +131,7 @@ class MoneyField extends StatefulWidget {
     required this.controller,
     required this.onValue,
     this.focusNode,
+    this.autofocus = false,
     this.style,
     this.decoration = const InputDecoration(),
     this.textAlign = TextAlign.start,
@@ -143,6 +144,7 @@ class MoneyField extends StatefulWidget {
   final TextEditingController controller;
   final ValueChanged<int?> onValue;
   final FocusNode? focusNode;
+  final bool autofocus;
   final TextStyle? style;
   final InputDecoration decoration;
   final TextAlign textAlign;
@@ -243,6 +245,7 @@ class _MoneyFieldState extends State<MoneyField> {
   Widget build(BuildContext context) => TextField(
     controller: widget.controller,
     focusNode: _focus,
+    autofocus: widget.autofocus,
     keyboardType: const TextInputType.numberWithOptions(decimal: true),
     autocorrect: false,
     enableSuggestions: false,

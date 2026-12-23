@@ -306,9 +306,3 @@ IconData categoryIcon(Ledger ledger, String? id) =>
         _ => Icons.sell_outlined,
       },
     };
-
-extension ChartColors on ColorScheme {
-  Color get bar => brightness == Brightness.light
-      ? const Color(0xFF177E9E)
-      : const Color(0xFF6CC9E4);
-}

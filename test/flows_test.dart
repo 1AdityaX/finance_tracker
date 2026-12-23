@@ -267,10 +267,10 @@ void main() {
       expect(saved.expenses.single.billId, isNot(generalBill));
     });
 
-    test('a bill preset skips the bill question', () {
-      final flow = ExpenseFlow(ledgerWith(), billId: 'goa');
+    test('starts in the bill and category it was opened from', () {
+      final flow = ExpenseFlow(ledgerWith(), billId: 'goa', categoryId: 'rent');
       expect(flow.bill.selected, 'goa');
-      expect(flow.preset, {flow.bill});
+      expect(flow.category.selected, 'rent');
     });
 
     test('editing starts from the saved answers and replaces the record', () {
@@ -591,11 +591,6 @@ void main() {
       expect(flow.save().payment('p2')!.settles, {'e1': 10000});
     });
 
-    test('a friend preset skips the friend question', () {
-      final flow = PaymentFlow(ledgerWith(), Direction.sent, friendId: 'rahul');
-      expect(flow.preset, {flow.friend});
-    });
-
     test('editing measures balances without the payment itself', () {
       final p = payment(amount: 60000, expenseId: 'e1');
       final flow = PaymentFlow(
@@ -691,7 +686,6 @@ void main() {
 
     test('save straight from their only question', () {
       final flow = BillFlow(ledgerWith())..name.text = 'Flat';
-      expect(flow.hasReview, isFalse);
       expect(flow.save().bills.last.name, 'Flat');
       final rename = FriendFlow(ledgerWith(), existing: rahul)
         ..name.text = 'Rahul K';
