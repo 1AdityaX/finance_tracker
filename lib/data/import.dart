@@ -272,6 +272,23 @@ ImportPreview previewImport(Ledger current, String source) {
     incomes: incomes,
     plans: plans,
     asides: asides,
+    passed: [
+      ...current.passed,
+      for (final p in incoming.passed)
+        if (!current.passed.any((c) => c.id == p.id)) p,
+    ],
+    known: [
+      ...current.known,
+      for (final k in incoming.known)
+        if (!current.known.any((c) => c.id == k.id))
+          Known(
+            id: k.id,
+            as: k.as,
+            name: k.name,
+            categoryId: categoryIds[k.categoryId],
+            friendId: friendIds[k.friendId],
+          ),
+    ],
   );
   dates.sort();
   return ImportPreview(

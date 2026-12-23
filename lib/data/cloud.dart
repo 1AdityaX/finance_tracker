@@ -14,6 +14,8 @@ const recordKinds = [
   'incomes',
   'plans',
   'asides',
+  'passed',
+  'known',
 ];
 
 /// One record to save in the cloud, or to delete when [record] is null.

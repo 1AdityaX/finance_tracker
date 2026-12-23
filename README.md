@@ -180,13 +180,14 @@ To teach it a new phrase, add a case to `test/typed_test.dart` first, then to `_
 
 The ledger is one JSON document in a single SQLite row (`shared_expenses.db`, table `tracker_state`), written in one statement per change. A failed save keeps the previous state; a failed load is reported without writing anything.
 
-The document has a `version`, currently 7:
+The document has a `version`, currently 8:
 
 - 3 added categories.
 - 4 lets a payment go toward several expenses (`settles`: expense id to paise, in order).
 - 5 adds money in (`incomes`) and categories excluded from spending (`counted: false`).
 - 6 adds splitting by item (`split: items`, with `items`: name, amount and people for each).
 - 7 adds monthly plans (`plans`: limits by category id from a month on, and `moves` for that month alone), money set aside for a day (`asides`), and `loose` on expenses you said aren't part of a trip.
+- 8 adds what bank statements teach: `known` payees and what they usually are, and `passed` lines that were left out or are a record you typed in.
 
 Older data loads as is; a payment that named one expense puts its whole amount toward it. Version 1 data is upgraded on load with balances unchanged (see `decodeLedger` in `lib/data/store.dart`). Format changes must add an upgrade path, never reset data.
 

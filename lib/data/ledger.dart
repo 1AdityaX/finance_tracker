@@ -162,6 +162,68 @@ class Aside {
   );
 }
 
+/// A bank line you've dealt with that has no record of its own: one left
+/// out, or one that is a record you had typed in.
+class Passed {
+  const Passed({required this.id, this.why, this.recordId});
+
+  /// The bank line's id.
+  final String id;
+
+  /// Why it was left out, like "swap".
+  final String? why;
+
+  /// The record it is the same as.
+  final String? recordId;
+
+  Map<String, Object?> toJson() => {'id': id, 'why': ?why, 'record': ?recordId};
+  factory Passed.fromJson(Map<String, Object?> json) => Passed(
+    id: json['id']! as String,
+    why: json['why'] as String?,
+    recordId: json['record'] as String?,
+  );
+}
+
+/// What payments with someone on a bank statement usually are.
+enum KnownAs { expense, friend, income, passed }
+
+/// Someone met on a bank statement, and what they turned out to be, so they
+/// needn't be explained again.
+class Known {
+  const Known({
+    required this.id,
+    required this.as,
+    this.name,
+    this.categoryId,
+    this.friendId,
+  });
+
+  /// Who the bank says it is with, as `Payee.key` writes it.
+  final String id;
+  final KnownAs as;
+
+  /// What the expense is called, who the money is from, or why it is left
+  /// out.
+  final String? name;
+  final String? categoryId;
+  final String? friendId;
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'as': as.name,
+    'name': ?name,
+    'category': ?categoryId,
+    'friend': ?friendId,
+  };
+  factory Known.fromJson(Map<String, Object?> json) => Known(
+    id: json['id']! as String,
+    as: KnownAs.values.byName(json['as']! as String),
+    name: json['name'] as String?,
+    categoryId: json['category'] as String?,
+    friendId: json['friend'] as String?,
+  );
+}
+
 /// How an expense is divided between the people in it.
 enum SplitMode {
   /// Everyone pays the same.
@@ -411,6 +473,8 @@ class Ledger {
     this.incomes = const [],
     this.plans = const [],
     this.asides = const [],
+    this.passed = const [],
+    this.known = const [],
   });
 
   static final empty = Ledger(
@@ -430,6 +494,8 @@ class Ledger {
   final List<Income> incomes;
   final List<Plan> plans;
   final List<Aside> asides;
+  final List<Passed> passed;
+  final List<Known> known;
 
   Friend? friend(String id) => friends.where((f) => f.id == id).firstOrNull;
   Bill? bill(String id) => bills.where((b) => b.id == id).firstOrNull;
@@ -715,6 +781,8 @@ class Ledger {
     Payment? payment,
     Income? income,
     Plan? plan,
+    Passed? passed,
+    Known? known,
   }) {
     var next = _put(payments, payment, (p) => p.id);
     final old = expenses.where((e) => e.id == expense?.id).firstOrNull;
@@ -739,6 +807,8 @@ class Ledger {
       incomes: _put(incomes, income, (i) => i.id),
       plans: _put(plans, plan, (p) => p.id),
       asides: asides,
+      passed: _put(this.passed, passed, (p) => p.id),
+      known: _put(this.known, known, (k) => k.id),
     );
   }
 
@@ -885,6 +955,8 @@ class Ledger {
     List<Income>? incomes,
     List<Plan>? plans,
     List<Aside>? asides,
+    List<Passed>? passed,
+    List<Known>? known,
   }) => Ledger(
     friends: friends ?? this.friends,
     bills: bills ?? this.bills,
@@ -894,6 +966,8 @@ class Ledger {
     incomes: incomes ?? this.incomes,
     plans: plans ?? this.plans,
     asides: asides ?? this.asides,
+    passed: passed ?? this.passed,
+    known: known ?? this.known,
   );
 
   /// [p] in [billId], no longer paying toward the expenses in [drop].
@@ -925,9 +999,10 @@ class Ledger {
 
   /// Version 3 added categories, version 4 lets a payment pay toward
   /// several expenses, version 5 adds money in and categories left out of
-  /// spending, version 6 splits by item, and version 7 adds plans, money set
-  /// aside, and expenses you said aren't part of a trip.
-  static const version = 7;
+  /// spending, version 6 splits by item, version 7 adds plans, money set
+  /// aside, and expenses you said aren't part of a trip, and version 8 adds
+  /// what was learned from bank statements.
+  static const version = 8;
 
   Map<String, Object?> toJson() => {
     'version': version,
@@ -939,6 +1014,8 @@ class Ledger {
     'incomes': [for (final i in incomes) i.toJson()],
     'plans': [for (final p in plans) p.toJson()],
     'asides': [for (final a in asides) a.toJson()],
+    'passed': [for (final p in passed) p.toJson()],
+    'known': [for (final k in known) k.toJson()],
   };
 
   factory Ledger.fromJson(Map<String, Object?> json) => Ledger(
@@ -967,6 +1044,14 @@ class Ledger {
     asides: [
       for (final a in json['asides'] as List? ?? const [])
         Aside.fromJson(_map(a)),
+    ],
+    passed: [
+      for (final p in json['passed'] as List? ?? const [])
+        Passed.fromJson(_map(p)),
+    ],
+    known: [
+      for (final k in json['known'] as List? ?? const [])
+        Known.fromJson(_map(k)),
     ],
   );
 

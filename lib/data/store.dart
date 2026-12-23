@@ -134,9 +134,9 @@ Ledger decodeLedger(String source) {
   return switch (json['version']) {
     // Version 2 had no categories, until version 4 a payment named at most
     // one expense, until version 5 there was no money in, until version 6 no
-    // split by item, and until version 7 no plans. Ledger.fromJson reads
-    // them all.
-    2 || 3 || 4 || 5 || 6 || Ledger.version => Ledger.fromJson(json),
+    // split by item, until version 7 no plans, and until version 8 nothing
+    // from bank statements. Ledger.fromJson reads them all.
+    2 || 3 || 4 || 5 || 6 || 7 || Ledger.version => Ledger.fromJson(json),
     null when json.containsKey('purchases') => _fromVersion1(json),
     _ => throw const FormatException(
       'These records were saved by a newer version of Between.',
