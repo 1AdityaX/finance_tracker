@@ -65,6 +65,17 @@ Each friend is a bar either side of a middle line: what you owe to the left, wha
 
 Undo, groups and trips, categories, backup, import and export.
 
+## Sorting a bank statement
+
+**Sort a bank statement** in the menu reads a statement as `.xls` (as HDFC gives it) or CSV, and matches it to your records:
+
+- Lines are matched by the bank's reference, then by amount and day for what you typed in by hand. Payments that were reversed cancel out. The statement's running balance proves every line was read right.
+- The rest are numbered cards, with a guess where there is something to go by: who it was before, a friend's name, what was written when paying, or what the shop sells. Money from a friend that exactly fits what is open for some expenses pays those.
+- Tap a card to say what it was, or say it in your own words: `3 was petrol with Rahul, 1200 each, skip 5`. English, Hinglish and Tanglish work.
+- Nothing is saved until **Save**, and one undo takes it all back. Payees and lines left out are remembered for the next statement.
+
+Saying it needs the assistant, a small language model that runs on the phone (Android 9 or later, 64-bit). It only turns words into short instructions, and is never shown the statement. The app finds the lines and people and does the sums, and asks when something doesn't fit: "₹1,200 each for 2 is ₹2,400, but this was ₹4,800." It can only write names, amounts and words you typed. See [tool/assistant](tool/assistant/README.md) for how it is taught and how well it does.
+
 ## Importing
 
 **Import a file** in the menu adds records from a file, such as a bank statement sorted into expenses. Choose the file and the app shows what it would add: how many expenses, payments and money in, their dates, and any new friends, categories and groups. Nothing is saved until you tap "Add to my records", and Undo takes it back.
@@ -127,6 +138,14 @@ lib/
     cloud.dart           Syncing with a cloud copy: diffs, three-way merge, SyncedStorage
     import.dart          Adding records from a file, matched to yours by name
     export.dart          Records as a CSV spreadsheet or a JSON file
+  bank/
+    xls.dart             Reading old Excel files and delimited text
+    statement.dart       A statement's lines, checked against its balances
+    reconcile.dart       Matching lines to records, and guessing at the rest
+    decision.dart        What a line was, and the one way it becomes records
+    told.dart            Reading the assistant's instructions, and checking them
+    sorting.dart         Going through a statement until it is saved
+    assistant.dart       The language model on the phone
   cloud/
     firestore_cloud.dart The ledger in Firestore, one document per record
     account.dart         Google sign-in, and keeping the ledger in step with Firestore
@@ -146,6 +165,7 @@ lib/
     people_tab.dart      Who owes whom
     friend_screen.dart   One friend: settling up, a reminder, what is open
     more_sheet.dart      The menu
+    statement_screen.dart  Sorting a bank statement
     groups_screen.dart, bill_screen.dart             Groups, and one group
     categories_screen.dart, category_screen.dart     Categories, and one category
     import_screen.dart, export_screen.dart, backup.dart
@@ -233,4 +253,4 @@ Without it, release builds use debug signing so `flutter run --release` works lo
 
 ## Not yet implemented
 
-Receipt scanning, bank imports, notifications, live sync between phones, and cloud backup on iOS.
+Receipt scanning, PDF and .xlsx statements, notifications, live sync between phones, and cloud backup on iOS.
