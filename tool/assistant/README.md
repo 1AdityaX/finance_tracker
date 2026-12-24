@@ -37,5 +37,6 @@ Whole messages right, out of 94 in the exam, held to the rules in `grammar.py` a
 |---|---|
 | LFM2.5-350M, taught 1600 steps | 76% |
 | the same, 600 more steps at 2e-5 with more ways of listing people | 80% |
+| LFM2.5-1.2B-Instruct, LoRA of rank 32, 2400 steps of 8 at 2e-4 | 86% |
 
-The second is `between-assistant-1.gguf`, 219 MB. On a Galaxy M34 it answers in 0.3 to 0.8 seconds, after about 1.5 for the first. Most mistakes read as sensible answers, about one line in six of the exam, so everything it says is shown as a card to check before saving.
+The second is `between-assistant-1.gguf`, 219 MB. The third is 696 MB, takes 1 to 2.3 seconds, and makes about half as many mistakes that read as sensible answers. On a Galaxy M34 the second answers in 0.3 to 0.8 seconds, after about 1.5 for the first. Most of its mistakes read as sensible answers, about one line in six of the exam, so everything it says is shown as a card to check before saving.
